@@ -1,5 +1,5 @@
 "use client";
-import { Breadcrumb, Button, Card, Checkbox, Col, ConfigProvider, DatePicker, Divider, Form, Input, Modal, Row, Select } from "antd";
+import { Breadcrumb, Button, Card, Checkbox, Col, DatePicker, Divider, Form, Input, Modal, Row, Select } from "antd";
 import { useContext, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "antd/es/form/Form";
@@ -13,8 +13,18 @@ import { OvertimeShowDetail } from "./components/overtime-show-detail";
 import OverTimeServices from "@/app/services/overtime.service";
 import { ExclamationCircleFilled } from "@ant-design/icons";
 import { MaCarServices } from "@/app/services/ma-car.service";
+import { OVERTIME_DISTANCE_OPTIONS } from "@/app/common/overtime";
 import { notifyError, notifySuccess } from "@/app/utils/message";
 dayjs.locale("th");
+
+const PART_TIME_TYPE_OPTIONS = [
+  { value: "working", label: "ทำงาน" },
+  { value: "driving", label: "ขับรถ" },
+];
+
+/** ให้พิมพ์ค้นหาเวลาได้ทั้ง "18:30" และ "1830" */
+const filterTime = (input: string, option?: { label: string }) =>
+  (option?.label ?? "").replace(":", "").startsWith(input.replace(/[:.\s]/g, ""));
 
 export default function OverTimePage() {
   const [createForm] = useForm();
@@ -26,11 +36,15 @@ export default function OverTimePage() {
   const baseUrlIntranet = id24Axios(loadAppConfig().NEXT_PUBLIC_API_BASE_URL_INTRANET);
   const [loading, setLoading] = useState<boolean>(true);
   const [getHeader, setHeader] = useState<any[]>([]);
-  const [getStartTime, setStartTime] = useState<number>(18);
-  const [getEndTime, setEndTime] = useState<number>(19);
   const [getCar, setCar] = useState<any[]>([]);
   const [getcarName, setCarName] = useState<string>("");
   const [getSelectCar, setSelectCar] = useState<boolean>(false);
+  const partTimeType = Form.useWatch("partTimeType", createForm);
+  const startTime = Form.useWatch("startTime", createForm);
+  const endTime = Form.useWatch("endTime", createForm);
+  const isDriving = partTimeType === "driving";
+  const requesterName = user ? `${user.firstNameTh} ${user.lastNameTh}` : "";
+  const approverNames = getHeader.map((header: any) => `คุณ ${header.firstNameTh} ${header.lastNameTh}`).join(", ");
   const [getTime, setTime] = useState<{ value: string; label: string; key: string }[]>([]);
 
   useEffect(() => {
@@ -40,9 +54,6 @@ export default function OverTimePage() {
         startDate: parsedDate,
         startTime: "18:00",
         endTime: "19:00",
-        fullname: `${user.firstNameTh} ${user.lastNameTh}`,
-        phoneNumber: user.phoneNumber,
-        positionName: user.masterPosition.nameEn,
       });
     }
     if (user && user.userId && loading) {
@@ -50,14 +61,6 @@ export default function OverTimePage() {
     }
     TimeOptions();
   }, [user, loading]);
-
-  useEffect(() => {
-    if (getHeader.length > 0) {
-      createForm.setFieldsValue({
-        ownerGroupId: getHeader.map((user: any) => `คุณ ${user.firstNameTh} ${user.lastNameTh}`).join(" , "),
-      });
-    }
-  }, [getHeader]);
 
   const fetchData = async () => {
     const HeaderGroup = await LeaveManagementServices(baseUrlIntranet).getHeader();
@@ -67,20 +70,9 @@ export default function OverTimePage() {
     setLoading(false);
   };
 
-  const handleStartTime = (value: string) => {
-    let data;
-    if (value) {
-      data = value.split(":");
-    }
-
-    setStartTime(data ? (data[1][0] === "3" ? Number(data[0]) + 0.5 : Number(data[0])) : 18);
-  };
-  const handleEndTime = (value: string) => {
-    let data;
-    if (value) {
-      data = value.split(":");
-    }
-    setEndTime(data ? (data[1][0] === "3" ? Number(data[0]) + 0.5 : Number(data[0])) : 19);
+  // ระยะทางผูกกับประเภท จึงต้องล้างเมื่อเปลี่ยนประเภท ไม่ให้ค่าเดิมค้าง
+  const handleTypeChange = () => {
+    createForm.resetFields(["distanceRange"]);
   };
 
   const onFinish = async (values: any) => {
@@ -88,32 +80,43 @@ export default function OverTimePage() {
       dateStart: dayjs(values.startDate).toISOString(),
       startTime: values.startTime,
       endTime: values.endTime,
-      fullname: values.fullname,
+      fullname: requesterName,
       userId: user?.userId,
       customerName: values.customerName,
       detailWork: values.detailWork,
       partTimeType: values.partTimeType,
-      phoneNumber: values.phoneNumber,
+      phoneNumber: user?.phoneNumber,
       checkTravelUpCountry: values.extension ? values.extension.includes("checkTravelUpCountry") : null,
       checkOvernight: values.extension ? values.extension.includes("checkOvernight") : null,
       checkTravelByCompanyCar: values.extension ? values.extension.includes("checkTravelByCompanyCar") : null,
-      checkDistance: values.extension ? values.extension.includes("checkDistance") : null,
+      checkDistance: values.partTimeType === "driving" ? values.distanceRange === "gte350" : null,
       ...(Array.isArray(values.extension) && values.extension.includes("checkTravelByCompanyCar") ? { carId: values?.carName } : null),
       ...(Array.isArray(values.extension) && values.extension.includes("checkTravelByCompanyCar") ? { carName: getcarName } : null),
     };
 
     Modal.confirm({
-      title: "Do you want to create these items?",
+      title: "ยืนยันส่งคำขอ OT",
       icon: <ExclamationCircleFilled />,
-      content: "Some descriptions",
+      okText: "ส่งคำขอ",
+      cancelText: "กลับไปแก้ไข",
+      content: (
+        <div>
+          <div>ประเภท: {PART_TIME_TYPE_OPTIONS.find((option) => option.value === values.partTimeType)?.label}</div>
+          {values.partTimeType === "driving" ? (
+            <div>ระยะการเดินทาง: {OVERTIME_DISTANCE_OPTIONS.find((option) => option.value === values.distanceRange)?.label}</div>
+          ) : null}
+          <div>
+            วันที่ {dayjs(values.startDate).format("DD/MM/YYYY")} เวลา {values.startTime} - {values.endTime}
+          </div>
+          <div>ลูกค้า: {values.customerName}</div>
+        </div>
+      ),
       onOk: async () => {
         try {
           const resultCreate: any = await OverTimeServices(baseUrlIntranet).create(res);
           if (resultCreate.status === 200) {
             notifySuccess("overtime.create");
             setHeader([]);
-            setStartTime(18);
-            setEndTime(19);
             setCarName("");
             setSelectCar(false);
             navigate.push(`${window.location.origin}/page/overtime/overtime-calendar`);
@@ -170,139 +173,127 @@ export default function OverTimePage() {
         />
       </Col>
       <Divider orientation="left" orientationMargin="0">
-        <div className="title-page-font">{`แบบฟอร์มขอเบิกค่าทำงานล่วงเวลา`}</div>
+        <div className="title-page-font max-md:!text-xl">{`แบบฟอร์มขอเบิกค่าทำงานล่วงเวลา`}</div>
       </Divider>
       <Col span={24} className=" flex space-x-4">
-        <Card className=" w-full">
-          <ConfigProvider
-            theme={{
-              components: {
-                Input: { colorBgContainerDisabled: "#fff" },
-                DatePicker: { colorBgContainerDisabled: "#fff" },
-                Form: { itemMarginBottom: 1 },
-              },
-            }}
-          >
-            <Form layout="vertical" size="small" form={createForm} onFinish={onFinish}>
-              <div className=" w-full grid  grid-cols-1 md:grid-cols-4 gap-2">
-                <div className=" md:col-start-4">
-                  <Form.Item label={"วันที่ทำรายการ"} name={"createDate"} initialValue={dayjs()}>
-                    <DatePicker className=" w-full" disabled />
-                  </Form.Item>
-                </div>
-                <div className="md:col-span-4 ">
-                  <Form.Item
-                    label={"เรียน"}
-                    name={`ownerGroupId`}
-                    initialValue={getHeader.map((user: any) => `คุณ ${user.firstNameTh} ${user.lastNameTh}`).join(" , ")}
-                  >
-                    <Input disabled multiple />
-                  </Form.Item>
-                </div>
-                <div>
-                  <Form.Item label={"ชื่อ - สกุล"} name={"fullname"}>
-                    <Input disabled />
-                  </Form.Item>
-                </div>
-                <div>
-                  <Form.Item label={"ตำแหน่ง"} name={`positionName`}>
-                    <Input disabled />
-                  </Form.Item>
-                </div>
-                <div>
-                  <Form.Item label={"เบอร์โทรศัพท์"} name={`phoneNumber`}>
-                    <Input disabled />
-                  </Form.Item>
-                </div>
-                <div>
-                  <Form.Item label={"ประเภท"} name={`partTimeType`} rules={[{ required: true, message: "กรุณาเลือกประเภท" }]}>
-                    <Select
-                      placeholder={`Please Select`}
-                      options={[
-                        { value: "working", label: `ทำงาน` },
-                        { value: "driving", label: "ขับรถ" },
-                      ]}
-                    />
-                  </Form.Item>
-                </div>
-                <div>
-                  <Form.Item name={"startDate"} label={"วันที่"} rules={[{ required: true, message: "กรุณาเลือกวันที่" }]}>
-                    <DatePicker className=" w-full" />
-                  </Form.Item>
-                </div>
-                <div>
-                  <Form.Item name={"startTime"} label={"เวลาเข้า"} rules={[{ required: true, message: "กรุณาเลือกเวลาเข้า" }]}>
-                    <Select allowClear placeholder={`Please Select`} options={getTime} onChange={(value) => handleStartTime(value)} />
-                  </Form.Item>
-                </div>
-                <div>
-                  <Form.Item name={"endTime"} label={"เวลาออก"} rules={[{ required: true, message: "กรุณาเลือกเวลาออก" }]}>
-                    <Select allowClear placeholder={`Please Select`} options={getTime} onChange={(value) => handleEndTime(value)} />
-                  </Form.Item>
-                </div>
-                <div>
-                  <Form.Item label={"ชื่อลูกค้า"} name={`customerName`} rules={[{ required: true, message: "กรุณากรอกชื่อลูกค้า" }]}>
-                    <Input maxLength={250} />
-                  </Form.Item>
-                </div>
-                <div className="  md:col-span-4 ">
-                  <Form.Item label={"รายละเอียด"} name={`detailWork`}>
-                    <TextArea autoSize={{ minRows: 2 }} />
-                  </Form.Item>
-                </div>
-                <div className="  md:col-span-2 ">
-                  <Form.Item name="extension" label={<div className="text-blue-600 font-bold">เพิ่มเติม</div>}>
-                    <Checkbox.Group onChange={handleSelectCar}>
-                      <div className="grid grid-cols-2">
-                        <Checkbox value="checkTravelUpCountry" style={{ lineHeight: "32px" }}>
-                          เดินทางต่างจังหวัด
-                        </Checkbox>
-                        <Checkbox value="checkOvernight" style={{ lineHeight: "32px" }}>
-                          มีการค้างคืน
-                        </Checkbox>
-                        <Checkbox value="checkTravelByCompanyCar" style={{ lineHeight: "32px" }}>
-                          เดินทางด้วยรถบริษัท
-                        </Checkbox>
-                        <Checkbox value="checkDistance" style={{ lineHeight: "32px" }}>
-                          ระยะการเดินทางมากกว่า 350 กม.
-                        </Checkbox>
-                      </div>
-                    </Checkbox.Group>
-                  </Form.Item>
-                </div>
-                <div className="  md:col-span-2 ">
-                  {getStartTime && getEndTime ? <OvertimeShowDetail getStartTime={getStartTime} getEndTime={getEndTime} /> : <></>}
-                </div>
-                <div className="  md:col-span-2 ">
-                  {getSelectCar ? (
-                    <Form.Item name={`carName`}>
-                      <Select
-                        placeholder={`Please Select`}
-                        allowClear
-                        onChange={handleUseCar}
-                        options={getCar.map((event: any) => {
-                          return { value: event.carId, label: event.carName };
-                        })}
-                      />
-                    </Form.Item>
-                  ) : null}
-                </div>
-                <div className=" col-span-4 flex justify-end space-x-2">
-                  <Button
-                    onClick={() => {
-                      navigate.push(`${window.location.origin}/page/overtime/overtime-calendar`);
-                      createForm.resetFields();
-                    }}
-                  >
-                    Back
-                  </Button>
-                  <Button htmlType="submit" type="primary">
-                    Create
-                  </Button>
+        <Card className="w-full max-w-[1680px]">
+          <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="rounded-lg bg-gray-50 p-4 lg:col-span-2 xl:col-span-3">
+              <div className="mb-2 font-medium">ข้อมูลผู้ขอ</div>
+              <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                {[
+                  { label: "ชื่อ - สกุล", value: requesterName },
+                  { label: "ตำแหน่ง", value: user?.masterPosition?.nameEn },
+                  { label: "เบอร์โทรศัพท์", value: user?.phoneNumber },
+                  { label: "วันที่ทำรายการ", value: dayjs().format("DD/MM/YYYY") },
+                ].map((item) => (
+                  <div key={item.label}>
+                    <div className="text-xs text-gray-500">{item.label}</div>
+                    <div className="break-words">{item.value || "-"}</div>
+                  </div>
+                ))}
+                <div className="col-span-2 xl:col-span-4">
+                  <div className="text-xs text-gray-500">เรียน (ผู้อนุมัติ)</div>
+                  <div className="break-words">{approverNames || "-"}</div>
                 </div>
               </div>
-            </Form>
-          </ConfigProvider>
+            </div>
+            <div className="hidden lg:block">
+              <OvertimeShowDetail startTime={startTime} endTime={endTime} />
+            </div>
+          </div>
+          <Form layout="vertical" form={createForm} onFinish={onFinish} scrollToFirstError>
+            <div className="grid w-full grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">
+              <Form.Item label="ประเภท" name="partTimeType" rules={[{ required: true, message: "กรุณาเลือกประเภท" }]}>
+                <Select placeholder="เลือกประเภท" onChange={handleTypeChange} options={PART_TIME_TYPE_OPTIONS} />
+              </Form.Item>
+              {isDriving ? (
+                <Form.Item
+                  label="ระยะการเดินทาง"
+                  name="distanceRange"
+                  rules={[{ required: true, message: "กรุณาเลือกระยะการเดินทาง" }]}
+                >
+                  <Select placeholder="เลือกระยะการเดินทาง" options={OVERTIME_DISTANCE_OPTIONS} />
+                </Form.Item>
+              ) : null}
+              <Form.Item
+                className={isDriving ? "md:col-span-2" : "xl:col-span-3"}
+                label="ชื่อลูกค้า"
+                name="customerName"
+                rules={[{ required: true, message: "กรุณากรอกชื่อลูกค้า" }]}
+              >
+                <Input maxLength={250} placeholder="กรอกชื่อลูกค้า" />
+              </Form.Item>
+              <Form.Item
+                className="md:col-span-2"
+                name="startDate"
+                label="วันที่ทำ OT"
+                rules={[{ required: true, message: "กรุณาเลือกวันที่" }]}
+              >
+                <DatePicker className="w-full" format="DD/MM/YYYY" placeholder="เลือกวันที่" />
+              </Form.Item>
+              <Form.Item name="startTime" label="เวลาเข้า" rules={[{ required: true, message: "กรุณาเลือกเวลาเข้า" }]}>
+                <Select showSearch filterOption={filterTime} allowClear placeholder="เลือกเวลาเข้า" options={getTime} />
+              </Form.Item>
+              <Form.Item
+                name="endTime"
+                label="เวลาออก"
+                dependencies={["startTime"]}
+                rules={[
+                  { required: true, message: "กรุณาเลือกเวลาออก" },
+                  ({ getFieldValue }) => ({
+                    validator: (_, value) =>
+                      value && value === getFieldValue("startTime")
+                        ? Promise.reject(new Error("เวลาออกต้องไม่ตรงกับเวลาเข้า"))
+                        : Promise.resolve(),
+                  }),
+                ]}
+              >
+                <Select showSearch filterOption={filterTime} allowClear placeholder="เลือกเวลาออก" options={getTime} />
+              </Form.Item>
+              <Form.Item className="md:col-span-2 xl:col-span-4" label="รายละเอียด" name="detailWork">
+                <TextArea autoSize={{ minRows: 3 }} placeholder="อธิบายงานที่ทำ" />
+              </Form.Item>
+              <Form.Item className="md:col-span-2 xl:col-span-4" name="extension" label="เพิ่มเติม">
+                <Checkbox.Group onChange={handleSelectCar}>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:gap-x-6">
+                    <Checkbox value="checkTravelUpCountry">เดินทางต่างจังหวัด</Checkbox>
+                    <Checkbox value="checkOvernight">มีการค้างคืน</Checkbox>
+                    <Checkbox value="checkTravelByCompanyCar">เดินทางด้วยรถบริษัท</Checkbox>
+                  </div>
+                </Checkbox.Group>
+              </Form.Item>
+              {getSelectCar ? (
+                <Form.Item className="md:col-span-2" name="carName" label="รถบริษัท">
+                  <Select
+                    placeholder="เลือกรถ"
+                    allowClear
+                    onChange={handleUseCar}
+                    options={getCar.map((event: any) => {
+                      return { value: event.carId, label: event.carName };
+                    })}
+                  />
+                </Form.Item>
+              ) : null}
+              {/* จอเล็กการ์ดด้านบนอยู่ไกลช่องเวลา จึงแสดงสรุปเวลาไว้ท้ายฟอร์มแทน */}
+              <div className="mb-6 md:col-span-2 lg:hidden">
+                <OvertimeShowDetail startTime={startTime} endTime={endTime} />
+              </div>
+              <div className="flex justify-end gap-2 md:col-span-2 xl:col-span-4">
+                <Button
+                  onClick={() => {
+                    navigate.push(`${window.location.origin}/page/overtime/overtime-calendar`);
+                    createForm.resetFields();
+                  }}
+                >
+                  กลับ
+                </Button>
+                <Button htmlType="submit" type="primary">
+                  ส่งคำขอ OT
+                </Button>
+              </div>
+            </div>
+          </Form>
         </Card>
       </Col>
       <Col span={24}></Col>

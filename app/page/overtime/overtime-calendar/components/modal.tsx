@@ -1,4 +1,4 @@
-import { IOverTimeForm } from "@/app/common/overtime";
+import { IOverTimeForm, overtimeDistanceText } from "@/app/common/overtime";
 import {
   FormInstance,
   Modal,
@@ -284,8 +284,8 @@ export const ModalOvertimeHistory: React.FC<props> = ({ formDetail, openModal, h
 
                   <Row gutter={16}>
                     <Col span={12}>
-                      <Form.Item label="ระยะทาง" name="checkDistance">
-                        <InputNumber className="w-full rounded-lg" placeholder="ระยะทาง (กม.)" min={0} disabled />
+                      <Form.Item label="ระยะทาง">
+                        <Input className="rounded-lg border-gray-200 focus:border-orange-400" value={overtimeDistanceText(dataDetail)} disabled />
                       </Form.Item>
                     </Col>
                     <Col span={12}>

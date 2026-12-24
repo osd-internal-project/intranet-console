@@ -13,7 +13,7 @@ import {
   CloseCircleOutlined,
 } from "@ant-design/icons";
 import { checkIcon, loadingIcon } from "@/components/icon";
-import { IOverTimeForm } from "@/app/common/overtime";
+import { IOverTimeForm, overtimeDistanceText } from "@/app/common/overtime";
 
 const { Text } = Typography;
 
@@ -268,6 +268,10 @@ const CalendarPage: React.FC<props> = ({ calendar, handleChangeMonth }): React.R
                 <div className="flex justify-between">
                   <Text type="secondary">เบอร์ติดต่อ:</Text>
                   <Text className="font-medium">{detail.phoneNumber || "-"}</Text>
+                </div>
+                <div className="flex justify-between">
+                  <Text type="secondary">ระยะทาง:</Text>
+                  <Text className="font-medium">{overtimeDistanceText(detail)}</Text>
                 </div>
               </div>
             </div>

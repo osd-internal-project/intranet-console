@@ -2,6 +2,7 @@ import { CarOutlined, ClockCircleOutlined, PhoneOutlined, TeamOutlined, UserOutl
 import { Card, Col, Row, Tag, Typography } from "antd";
 import dayjs from "dayjs";
 import React from "react";
+import { overtimeDistanceText } from "@/app/common/overtime";
 
 const { Text } = Typography;
 
@@ -192,7 +193,7 @@ export const TravelDetailCard: React.FC<sectionProps> = ({ data }) => (
 
     <Row gutter={16}>
       <Col span={12}>
-        <DetailItem label="ระยะทาง (กม.)" value={formatNumber(data.checkDistance)} />
+        <DetailItem label="ระยะทาง" value={overtimeDistanceText(data)} />
       </Col>
       <Col span={12}>
         <DetailItem label="หมายเหตุ" value={data.other} multiline />

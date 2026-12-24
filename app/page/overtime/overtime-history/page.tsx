@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import { Breadcrumb, Card, Divider, Form, Modal, Result, TablePaginationConfig } from "antd";
-import { FilterOverTimeHistory } from "./components/filter";
+import { DEFAULT_SEARCH, FilterOverTimeHistory, OvertimeSearch } from "./components/filter";
 import { useId24 } from "@/components/drivers/id24/Id24Provider";
 import { loadAppConfig } from "@/app/config/app-config";
 import OverTimeServices from "@/app/services/overtime.service";
@@ -11,6 +11,7 @@ import { ExclamationCircleFilled } from "@ant-design/icons";
 import { useUserAccess } from "@/app/config/userContext";
 import { saveAs } from "file-saver";
 import dayjs from "dayjs";
+import { formatDate } from "./components/detail-view";
 import { ModalOvertimeHistory } from "./components/modal";
 
 import { ApiError } from "@/app/lib/axios/error-interceptor";
@@ -25,18 +26,19 @@ const OvertimeHistory = () => {
   const baseUrlIntra = id24Axios(loadAppConfig().NEXT_PUBLIC_API_BASE_URL_INTRANET);
   const baseUrlReport = id24Axios(loadAppConfig().NEXT_PUBLIC_API_BASE_URL_REPORT);
   const [filterForm] = Form.useForm();
-  const [formDetail] = Form.useForm();
-  const [openFilter, setOpenFilter] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
-  const [params, setParams] = useState<any>({});
+  const [params, setParams] = useState<OvertimeSearch>(DEFAULT_SEARCH);
   const [pagination, setPagination] = useState<TablePaginationConfig>({
     current: 1,
     pageSize: 10,
     total: 0,
   });
   const [dataResource, setDataResource] = useState<{ data: IOverTimeForm[]; total: number }>({ data: [], total: 0 });
-  const [openModal, setOpenModal] = useState<boolean>(false);
-  const [openModalApproved, setOpenModalApproved] = useState<{ status: boolean; type: string }>({ status: false, type: "create" });
+  const [selected, setSelected] = useState<IOverTimeForm | null>(null);
+
+  // กฎเดียวกับ update ใน overtime.service.ts ฝั่ง API
+  const canApprove = (record: IOverTimeForm) => record.status === "waiting";
+  const canReject = (record: IOverTimeForm) => record.status === "waiting" || (record.status === "approved" && canViewAll);
 
   useEffect(() => {
     if (loading && canViewPage) {
@@ -48,9 +50,9 @@ const OvertimeHistory = () => {
     try {
       const skip = (Number(pagination.current) - 1) * Number(pagination.pageSize);
       const take = Number(pagination.pageSize);
-      const overtime = canViewAll
-        ? await OverTimeServices(baseUrlIntra).findManyHr(skip, take, params)
-        : await OverTimeServices(baseUrlIntra).findMany(skip, take, params);
+      const service = OverTimeServices(baseUrlIntra);
+      const find = canViewAll ? service.findManyHr : service.findMany;
+      const overtime = await find(skip, take, params);
       setDataResource({ data: overtime.data, total: overtime.total });
       setLoading(false);
     } catch (error) {
@@ -76,15 +78,15 @@ const OvertimeHistory = () => {
     }
   };
 
-  const onSearch = async (value: object) => {
-    setParams({ ...value });
+  const onSearch = (value: Partial<OvertimeSearch>) => {
+    setParams((current) => ({ ...current, ...value }));
+    setPagination((current) => ({ ...current, current: 1 }));
     setLoading(true);
-    setPagination({ pageSize: 10, current: 1 });
-    setOpenFilter(false);
   };
 
-  const handleOpenFilter = (state: boolean) => {
-    setOpenFilter(state);
+  const onClear = () => {
+    filterForm.resetFields(["status", "fullname", "dateStart", "typeDate"]);
+    onSearch({ status: undefined, fullname: undefined, dateStart: undefined, typeDate: undefined });
   };
 
   const changePagination = (page: TablePaginationConfig) => {
@@ -92,81 +94,52 @@ const OvertimeHistory = () => {
     setLoading(true);
   };
 
-  const onFinishUpdate = (values: IOverTimeForm, type: string) => {
-    if (!values.overTimeID) return;
+  const updateStatus = async (record: IOverTimeForm, type: "approved" | "reject" | "cancel", approvedDetail: string) => {
     const action = type === "cancel" ? "overtime.cancel" : type === "reject" ? "overtime.reject" : "overtime.approve";
+    try {
+      await OverTimeServices(baseUrlIntra).update(record.overTimeID as string, type, approvedDetail);
+      notifySuccess(action);
+    } catch (error) {
+      notifyError(error, action);
+      // 409 = มีคนดำเนินการไปแล้ว ข้อมูลบนจอเก่า จึงปิดหน้าต่างและโหลดใหม่ ส่วนกรณีอื่นคงสิ่งที่กรอกไว้
+      if (!(error instanceof ApiError && error.status === 409)) return;
+    }
+    setSelected(null);
+    setLoading(true);
+  };
+
+  const recordText = (record: IOverTimeForm) => `คำขอ OT ของ ${record.fullname} วันที่ ${formatDate(record.dateStart)}`;
+
+  const onCancelRecord = (record: IOverTimeForm) => {
     Modal.confirm({
-      title: <>{type === "cancel" ? "Cancel " : type === "reject" ? "Not Approved" : "Approved"}</>,
+      title: "ยืนยันยกเลิกคำขอ OT",
       icon: <ExclamationCircleFilled />,
-      content: <>{type === "cancel" ? "Are you sure you want to cancel this ?" : "Are you sure you want to Approved this ?"}</>,
-      okText: "Confirm",
-      okButtonProps: {
-        type: "primary",
-        style: {
-          backgroundColor: type === "cancel" || type === "reject" ? "#ff4d4f" : "#1890ff",
-          borderColor: type === "cancel" || type === "reject" ? "#ff4d4f" : "#1890ff",
-          color: "white",
-        },
-      },
-      cancelText: "Cancel",
-      cancelButtonProps: {
-        style: {
-          backgroundColor: "#f0f0f0",
-          borderColor: "#d9d9d9",
-          color: "#000",
-        },
-      },
-      onOk: async () => {
-        try {
-          await OverTimeServices(baseUrlIntra).update(values?.overTimeID as string, type, values.approvedDetail as string);
-          notifySuccess(action);
-        } catch (error) {
-          notifyError(error, action);
-          // 409 = มีคนดำเนินการไปแล้ว ข้อมูลบนจอเก่า จึงปิดหน้าต่างและโหลดใหม่ ส่วนกรณีอื่นคงสิ่งที่กรอกไว้
-          if (!(error instanceof ApiError && error.status === 409)) return;
-        }
-        setOpenModal(false);
-        setOpenModalApproved({ status: false, type: "create" });
-        setLoading(true);
-      },
-      onCancel() {},
+      content: `${recordText(record)} ยกเลิกแล้วจะเปลี่ยนกลับไม่ได้`,
+      okText: "ยกเลิกคำขอ",
+      okButtonProps: { danger: true },
+      cancelText: "กลับ",
+      onOk: () => updateStatus(record, "cancel", ""),
     });
   };
 
-  const onFinishDelete = (id: string) => {
-    if (!id) return;
+  const onFinishDelete = (record: IOverTimeForm) => {
     Modal.confirm({
-      title: <>{"delete"}</>,
+      title: "ยืนยันลบคำขอ OT",
       icon: <ExclamationCircleFilled />,
-      content: <>{"Are you sure you want to delete this ?"}</>,
-
+      content: `${recordText(record)} ลบแล้วกู้คืนไม่ได้`,
+      okText: "ลบ",
+      okButtonProps: { danger: true },
+      cancelText: "กลับ",
       onOk: async () => {
         try {
-          await OverTimeServices(baseUrlIntra).delete(id);
+          await OverTimeServices(baseUrlIntra).delete(record.overTimeID as string);
           notifySuccess("overtime.delete");
           setLoading(true);
         } catch (error) {
           notifyError(error, "overtime.delete");
         }
       },
-      onCancel() {},
     });
-  };
-
-  const handleOpenModal = (status: boolean, data: IOverTimeForm | null) => {
-    if (status === false) {
-      formDetail.resetFields();
-    }
-    formDetail.setFieldsValue({
-      ...data,
-      dateStart: data?.dateStart ? dayjs(data?.dateStart) : null,
-      startTime: data?.startTime,
-      endTime: data?.endTime,
-      approvedDate: data?.approvedDate ? dayjs(data?.approvedDate) : null,
-      createdAt: data?.createdAt ? dayjs(data?.createdAt) : null,
-      updatedAt: data?.updatedAt ? dayjs(data?.updatedAt) : null,
-    });
-    setOpenModal(status);
   };
 
   return (
@@ -188,7 +161,7 @@ const OvertimeHistory = () => {
         />
       </div>
       <Divider orientation="left" orientationMargin="0">
-        <div className="title-page-font">{`ตารางรายละเอียดการทำงานล่วงเวลา`}</div>
+        <div className="title-page-font max-md:!text-xl max-md:whitespace-normal">{`ตารางรายละเอียดการทำงานล่วงเวลา`}</div>
       </Divider>
       {!canViewPage ? (
         <Card>
@@ -198,28 +171,37 @@ const OvertimeHistory = () => {
       <div>
         <Card>
           <FilterOverTimeHistory
-            handleOpenFilter={handleOpenFilter}
-            openFilter={openFilter}
             filterForm={filterForm}
+            search={params}
+            total={dataResource.total}
             onSearch={onSearch}
+            onClear={onClear}
             handleExport={handleExport}
-            dataResource={dataResource}
           />
           <TableOvertimeHistory
             dataResource={dataResource}
+            loading={loading}
             pagination={pagination}
             changePagination={changePagination}
-            onFinishUpdate={onFinishUpdate}
+            canApprove={canApprove}
+            canReject={canReject}
+            canDelete={sideMenuGroups.includes("hr")}
+            handleOpenModal={setSelected}
+            onCancelRecord={onCancelRecord}
             onFinishDelete={onFinishDelete}
-            sideMenuGroups={sideMenuGroups}
-            handleOpenModal={handleOpenModal}
-            setOpenModal={setOpenModalApproved}
-            openModal={openModalApproved}
           />
         </Card>
       </div>
       )}
-      {openModal ? <ModalOvertimeHistory formDetail={formDetail} openModal={openModal} handleOpenModal={handleOpenModal} /> : null}
+      {selected ? (
+        <ModalOvertimeHistory
+          data={selected}
+          canApprove={canApprove(selected)}
+          canReject={canReject(selected)}
+          onClose={() => setSelected(null)}
+          onSubmit={updateStatus}
+        />
+      ) : null}
     </div>
   );
 };

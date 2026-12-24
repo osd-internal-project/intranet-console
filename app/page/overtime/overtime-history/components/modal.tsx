@@ -1,140 +1,97 @@
-import { IOverTimeForm, overtimeStatusText } from "@/app/common/overtime";
-import { FormInstance, Modal, Badge, Row, Col, Card, Typography, Tag } from "antd";
-import React from "react";
-import { UserOutlined, CheckCircleOutlined, FileTextOutlined } from "@ant-design/icons";
-import { dateFormat } from "@/app/utils";
-import {
-  CalculationDetailCard,
-  DetailItem,
-  PersonalDetailCard,
-  TravelDetailCard,
-  WorkDetailCard,
-  formatDate,
-  statusColor,
-} from "./detail-view";
-
-const { Text, Title } = Typography;
+import { IOverTimeForm } from "@/app/common/overtime";
+import { CheckOutlined, CloseOutlined } from "@ant-design/icons";
+import { Button, Input, Modal } from "antd";
+import React, { useState } from "react";
+import { OvertimeDetail } from "./detail-view";
 
 export interface props {
-  formDetail: FormInstance;
-  openModal: boolean;
-  handleOpenModal: (status: boolean, data: IOverTimeForm | null) => void;
+  data: IOverTimeForm;
+  canApprove: boolean;
+  canReject: boolean;
+  onClose: () => void;
+  onSubmit: (data: IOverTimeForm, type: "approved" | "reject", approvedDetail: string) => Promise<void>;
 }
 
-export const ModalOvertimeHistory: React.FC<props> = ({ formDetail, openModal, handleOpenModal }): React.ReactElement => {
-  const dataDetail = formDetail.getFieldsValue(true);
+/** ดูข้อมูลและอนุมัติในหน้าต่างเดียว เนื้อหาเลื่อนได้ ส่วนกล่องเหตุผลและปุ่มตรึงไว้ด้านล่าง */
+export const ModalOvertimeHistory: React.FC<props> = ({ data, canApprove, canReject, onClose, onSubmit }): React.ReactElement => {
+  const [reason, setReason] = useState<string>("");
+  const [reasonError, setReasonError] = useState<boolean>(false);
+  const [saving, setSaving] = useState<"approved" | "reject" | null>(null);
+
+  const submit = async (type: "approved" | "reject") => {
+    if (type === "reject" && !reason.trim()) {
+      setReasonError(true);
+      return;
+    }
+    setSaving(type);
+    await onSubmit(data, type, reason.trim());
+    setSaving(null);
+  };
+
+  const footer =
+    canApprove || canReject ? (
+      <div className="border-0 border-t border-solid pt-3 text-left" style={{ borderColor: "#EAECF0" }}>
+        <label htmlFor="approvedDetail" className="mb-1 block font-medium">
+          รายละเอียดการดำเนินการ{" "}
+          <span className="font-normal" style={{ color: reasonError ? "#D92D20" : "#667085" }}>
+            {reasonError ? "กรุณาระบุเหตุผล" : "(ต้องกรอกเมื่อไม่อนุมัติ)"}
+          </span>
+        </label>
+        <div className="flex flex-wrap items-stretch gap-2">
+          <Input.TextArea
+            id="approvedDetail"
+            rows={2}
+            maxLength={250}
+            className="!w-full md:!w-auto md:flex-1"
+            value={reason}
+            status={reasonError ? "error" : undefined}
+            placeholder="เช่น งานเรียบร้อยดี / มีปัญหา..."
+            onChange={(event) => {
+              setReason(event.target.value);
+              setReasonError(false);
+            }}
+          />
+          {canReject ? (
+            <Button
+              danger
+              size="large"
+              icon={<CloseOutlined />}
+              className="max-md:flex-1 md:!h-auto md:min-w-[130px]"
+              loading={saving === "reject"}
+              disabled={saving === "approved"}
+              onClick={() => submit("reject")}>
+              ไม่อนุมัติ
+            </Button>
+          ) : null}
+          {canApprove ? (
+            <Button
+              type="primary"
+              size="large"
+              icon={<CheckOutlined />}
+              className="max-md:flex-1 md:!h-auto md:min-w-[130px]"
+              style={{ background: "#15803D" }}
+              loading={saving === "approved"}
+              disabled={saving === "reject"}
+              onClick={() => submit("approved")}>
+              อนุมัติ
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    ) : (
+      <Button onClick={onClose}>ปิด</Button>
+    );
 
   return (
-    <div className="p-8">
-      <Modal
-        title={
-      <div className="flex items-center space-x-3 pb-4 border-b border-gray-100">
-  {/* เพิ่ม items-center เพื่อจัด Icon ให้ตรงกลางแนวตั้งเทียบกับบล็อกข้อความ */}
-  <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center shrink-0">
-    <FileTextOutlined className="text-white text-lg" />
-  </div>
-  
-  {/* ใช้ flex flex-col justify-center เพื่อจัดบรรทัดข้อความให้อยู่ตรงกลางแนวตั้ง */}
-  <div className="flex flex-col justify-center leading-tight">
-    <Title level={4} className="!mb-0 text-gray-800">
-      รายละเอียดการทำงานล่วงเวลา
-    </Title>
-    <Text type="secondary" className="text-sm">
-      Overtime Detail Information
-    </Text>
-  </div>
-</div>
-        }
-        open={openModal}
-        onCancel={() => handleOpenModal(false, null)}
-        width={900}
-        footer={null}
-        className="top-4"
-        styles={{
-          body: { padding: 0 },
-          header: { padding: "24px 24px 0" },
-        }}>
-        <div className="max-h-[80vh] overflow-y-auto">
-          <div className="p-6 bg-gradient-to-br from-gray-50 to-blue-50/30">
-            {/* Status Header */}
-            <div className="mb-6 p-4 bg-white rounded-xl shadow-sm border border-gray-100">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <Badge status={statusColor(dataDetail.status)} />
-                  <Text strong className="text-lg">
-                    สถานะ:{" "}
-                  </Text>
-                  <Tag color={statusColor(dataDetail.status)} className="px-3 py-1 rounded-full">
-                    {overtimeStatusText(dataDetail.status)}
-                  </Tag>
-                  {dataDetail.createdAt && (
-                    <Text type="secondary" className="text-sm ml-4">
-                      {dateFormat(dataDetail.createdAt)}
-                    </Text>
-                  )}
-                </div>
-                <Text type="secondary" className="text-sm">
-                  ID: {dataDetail.overTimeID?.slice(-8)}
-                </Text>
-              </div>
-            </div>
-
-            <Row gutter={24}>
-              <Col span={24}>
-                <PersonalDetailCard data={dataDetail} />
-              </Col>
-
-              <Col span={24}>
-                <WorkDetailCard data={dataDetail} />
-              </Col>
-
-              <Col span={24}>
-                <TravelDetailCard data={dataDetail} />
-              </Col>
-
-              {/* Approval Information */}
-              <Col span={24}>
-                <Card
-                  title={
-                    <div className="flex items-center space-x-2">
-                      <CheckCircleOutlined className="text-purple-500" />
-                      <span>ข้อมูลการอนุมัติ</span>
-                    </div>
-                  }
-                  className="mb-4 shadow-sm hover:shadow-md transition-shadow duration-300"
-                  headStyle={{ background: "linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)", color: "#374151" }}>
-                  <Row gutter={16}>
-                    <Col span={8}>
-                      <DetailItem label="ผู้อนุมัติ" value={dataDetail.approvedUser} icon={<UserOutlined />} />
-                    </Col>
-                    <Col span={8}>
-                      <DetailItem label="วันที่อนุมัติ" value={formatDate(dataDetail.approvedDate, true)} />
-                    </Col>
-                    <Col span={8}>
-                      <DetailItem label="สถานะ" value={dataDetail.status ? overtimeStatusText(dataDetail.status) : ""} />
-                    </Col>
-                  </Row>
-
-                  <DetailItem label="หมายเหตุการอนุมัติ" value={dataDetail.approvedDetail} multiline />
-                </Card>
-              </Col>
-
-              <Col span={24}>
-                <CalculationDetailCard data={dataDetail} />
-              </Col>
-            </Row>
-            {/* Action Buttons */}
-            <div className="flex justify-end space-x-3 pt-6 border-t border-gray-200 mt-6">
-              <button
-                type="button"
-                onClick={() => handleOpenModal(false, null)}
-                className="px-6 py-2 text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all duration-200">
-                ปิด
-              </button>
-            </div>
-          </div>
-        </div>
-      </Modal>
-    </div>
+    <Modal
+      title="รายละเอียดการทำงานล่วงเวลา"
+      open
+      onCancel={onClose}
+      width={1000}
+      style={{ top: 16, paddingBottom: 16 }}
+      styles={{ body: { maxHeight: canApprove || canReject ? "calc(100dvh - 210px)" : "calc(100dvh - 145px)", overflowY: "auto", paddingRight: 8, marginRight: -8 } }}
+      footer={footer}>
+      <OvertimeDetail data={data} />
+    </Modal>
   );
 };

@@ -1,81 +1,93 @@
-import { IOverTimeForm, OVERTIME_STATUS_OPTIONS, OVERTIME_TYPE_DATE_OPTIONS } from "@/app/common/overtime";
+import { OVERTIME_STATUS_OPTIONS, OVERTIME_TYPE_DATE_OPTIONS } from "@/app/common/overtime";
 import { ExcelIcon } from "@/components/icon";
-import { FilterOutlined } from "@ant-design/icons";
-import { Button, Form, Input, DatePicker, Popover, FormInstance, Select } from "antd";
+import { SearchOutlined } from "@ant-design/icons";
+import { Button, DatePicker, Form, FormInstance, Input, Select } from "antd";
 import React from "react";
 
+export type OvertimeSortBy = "createdAt" | "dateStart" | "fullname";
+export type OvertimeSortOrder = "desc" | "asc";
+
+export interface OvertimeSearch {
+  status?: string;
+  fullname?: string;
+  typeDate?: string;
+  dateStart?: any;
+  sortBy: OvertimeSortBy;
+  sortOrder: OvertimeSortOrder;
+}
+
+export const DEFAULT_SEARCH: OvertimeSearch = { sortBy: "createdAt", sortOrder: "desc" };
+
+const SORT_BY_OPTIONS: { value: OvertimeSortBy; label: string }[] = [
+  { value: "createdAt", label: "วันที่สร้าง" },
+  { value: "dateStart", label: "วันที่ทำ OT" },
+  { value: "fullname", label: "พนักงาน" },
+];
+
+/** คำกลางที่ใช้ได้ทั้งวันที่และชื่อ */
+const SORT_ORDER_OPTIONS: { value: OvertimeSortOrder; label: string }[] = [
+  { value: "desc", label: "มากไปน้อย" },
+  { value: "asc", label: "น้อยไปมาก" },
+];
+
 export interface props {
-  handleOpenFilter: (value: boolean) => void;
-  openFilter: boolean;
   filterForm: FormInstance;
-  onSearch: (value: object) => void;
+  search: OvertimeSearch;
+  total: number;
+  onSearch: (value: Partial<OvertimeSearch>) => void;
+  onClear: () => void;
   handleExport: () => void;
-  dataResource: { data: IOverTimeForm[]; total: number };
 }
 
 export const FilterOverTimeHistory: React.FC<props> = ({
-  handleOpenFilter,
-  openFilter,
   filterForm,
+  search,
+  total,
   onSearch,
-  dataResource,
+  onClear,
   handleExport,
 }): React.ReactElement => {
-  const { RangePicker } = DatePicker;
+  const isFiltered = Boolean(search.fullname || search.typeDate || search.dateStart || search.status);
 
-  const searchContent = (
-    <Form layout="vertical" form={filterForm} onFinish={onSearch} autoComplete="off">
-      <div className="grid grid-cols-1 md:gap-4 ">
-        <Form.Item label="สถานะ" name="status">
-          <Select
-            allowClear
-            className="w-full"
-            showSearch
-            optionFilterProp="label"
-            placeholder="Select Status"
-            options={OVERTIME_STATUS_OPTIONS}
-          />
-        </Form.Item>
-        <Form.Item label="ชื่อ" name="fullname">
-          <Input placeholder="Search Text" />
-        </Form.Item>
-        <Form.Item label="วันที่ทำ OT (ประเภท)" name="typeDate">
-          <Select
-            allowClear
-            className="w-full"
-            showSearch
-            optionFilterProp="label"
-            placeholder="Select Value"
-            options={OVERTIME_TYPE_DATE_OPTIONS}
-          />
-        </Form.Item>
-        <Form.Item label="วันที่ทำ OT" name="dateStart">
-          <RangePicker className="w-full" />
-        </Form.Item>
-        <div className="md:col-span-4 text-right">
-          <Button type="primary" htmlType="submit">
-            Search
-          </Button>
-        </div>
-      </div>
-    </Form>
-  );
   return (
-    <div className="flex justify-between mb-3">
-      <Popover
-        onOpenChange={handleOpenFilter}
-        open={openFilter}
-        content={<div style={{ width: "auto", minWidth: 0 }}>{searchContent}</div>}
-        placement="bottomLeft"
-        title="Search"
-        trigger="click">
-        <Button type="primary" icon={<FilterOutlined />}>
-          Filters
+    <div className="mb-3">
+      <Form
+        layout="vertical"
+        form={filterForm}
+        initialValues={DEFAULT_SEARCH}
+        autoComplete="off"
+        className="flex flex-wrap items-end gap-3 [&_.ant-form-item]:!mb-0 [&_.ant-form-item-label]:!pb-1"
+        onValuesChange={(changed) => {
+          // ชื่อรอให้กด Enter หรือปุ่มค้นหา ช่องอื่นกรองทันที
+          if (!("fullname" in changed)) onSearch(changed);
+        }}>
+        <Form.Item label="สถานะ" name="status" className="w-full md:w-[120px]">
+          <Select allowClear placeholder="ทั้งหมด" options={OVERTIME_STATUS_OPTIONS} />
+        </Form.Item>
+        <Form.Item label="ชื่อ" name="fullname" className="w-full md:w-[190px]">
+          <Input.Search allowClear placeholder="ชื่อพนักงาน" enterButton={<SearchOutlined />} onSearch={(fullname) => onSearch({ fullname })} />
+        </Form.Item>
+        <Form.Item label="วันที่ทำ OT" name="dateStart" className="w-full md:w-[230px]">
+          <DatePicker.RangePicker className="w-full" format="DD/MM/YYYY" placeholder={["เริ่ม", "สิ้นสุด"]} />
+        </Form.Item>
+        <Form.Item label="วันที่ทำ OT (ประเภท)" name="typeDate" className="w-full md:w-[150px]">
+          <Select allowClear placeholder="ทั้งหมด" options={OVERTIME_TYPE_DATE_OPTIONS} />
+        </Form.Item>
+        <Form.Item label="เรียงตาม" name="sortBy" className="w-[calc(50%-6px)] md:w-[120px]">
+          <Select options={SORT_BY_OPTIONS} />
+        </Form.Item>
+        <Form.Item label="ลำดับการเรียง" name="sortOrder" className="w-[calc(50%-6px)] md:w-[120px]">
+          <Select options={SORT_ORDER_OPTIONS} />
+        </Form.Item>
+        {isFiltered ? (
+          <Button type="link" className="!px-1" onClick={onClear}>
+            ล้างตัวกรอง
+          </Button>
+        ) : null}
+        <Button className="w-full md:ml-auto md:w-auto" disabled={total === 0} onClick={handleExport} icon={<ExcelIcon width="1.5rem" height="1.5rem" />}>
+          ดาวน์โหลดไฟล์
         </Button>
-      </Popover>
-      <Button type="default" disabled={dataResource.data.length === 0} onClick={handleExport} icon={<ExcelIcon width="1.5rem" height="1.5rem" />}>
-        {`ดาวน์โหลดไฟล์`}
-      </Button>
+      </Form>
     </div>
   );
 };

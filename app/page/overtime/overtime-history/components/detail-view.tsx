@@ -1,12 +1,8 @@
-import { CarOutlined, ClockCircleOutlined, PhoneOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
-import { Card, Col, Row, Tag, Typography } from "antd";
+import { CalculatorOutlined, CarOutlined, CheckCircleOutlined, FileTextOutlined } from "@ant-design/icons";
+import { Tag } from "antd";
 import dayjs from "dayjs";
 import React from "react";
-import { overtimeDistanceText, overtimeTypeDateText } from "@/app/common/overtime";
-
-const { Text } = Typography;
-
-const emptyText = "-";
+import { overtimeDistanceText, overtimeStatusText, overtimeTypeDateText } from "@/app/common/overtime";
 
 export interface calculateItem {
   date: string;
@@ -15,43 +11,19 @@ export interface calculateItem {
   typeRate: string;
 }
 
-export interface detailItemProps {
-  label: string;
-  value?: React.ReactNode;
-  icon?: React.ReactNode;
-  multiline?: boolean;
-}
-
-/** Read-only replacement for a disabled Form.Item: label above, plain text below. */
-export const DetailItem: React.FC<detailItemProps> = ({ label, value, icon, multiline }) => {
-  const isEmpty = value === null || value === undefined || value === "";
-  return (
-    <div className="mb-4">
-      <Text type="secondary" className="text-xs block mb-1">
-        {label}
-      </Text>
-      <div className="flex items-start space-x-2">
-        {icon ? <span className="text-gray-400 mt-0.5">{icon}</span> : null}
-        <Text className={`text-gray-800 ${multiline ? "whitespace-pre-wrap" : ""}`}>{isEmpty ? emptyText : value}</Text>
-      </div>
-    </div>
-  );
-};
+const MUTED = "#667085";
 
 export const formatDate = (value?: string | Date | dayjs.Dayjs | null, withTime = false) =>
-  value ? dayjs(value).format(withTime ? "DD/MM/YYYY HH:mm" : "DD/MM/YYYY") : "";
+  value ? dayjs(value).format(withTime ? "DD/MM/YYYY HH:mm" : "DD/MM/YYYY") : "-";
 
-export const formatNumber = (value?: number | null) => (value === null || value === undefined ? "" : `${value}`);
-
-export const statusColor = (status: string) => {
+export const statusColor = (status?: string | null) => {
   switch (status) {
-    case "approved":
-      return "success";
     case "waiting":
-      return "warning";
+      return "gold";
+    case "approved":
+      return "green";
     case "reject":
-    case "cancel":
-      return "error";
+      return "red";
     default:
       return "default";
   }
@@ -62,181 +34,149 @@ const partTimeTypeText: Record<string, string> = {
   driving: "ขับรถ",
 };
 
-const booleanTag = (value?: boolean) => <Tag color={value ? "green" : "default"}>{value ? "ใช่" : "ไม่"}</Tag>;
+const show = (value?: React.ReactNode) => (value === null || value === undefined || value === "" ? "-" : value);
+const hours = (value?: string | number | null) => (value === null || value === undefined || value === "" ? "-" : `${value} ชม.`);
+const yesNo = (value?: boolean | null) => (value ? <Tag color="blue" className="!m-0">ใช่</Tag> : "ไม่");
 
-export interface sectionProps {
-  /** Raw form values of the overtime record (dates already converted to dayjs). */
-  data: Record<string, any>;
-}
-
-export const PersonalDetailCard: React.FC<sectionProps> = ({ data }) => (
-  <Card
-    title={
-      <div className="flex items-center space-x-2">
-        <UserOutlined className="text-blue-500" />
-        <span>ข้อมูลส่วนตัว</span>
-      </div>
-    }
-    className="mb-4 shadow-sm hover:shadow-md transition-shadow duration-300"
-    headStyle={{ background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)", color: "white" }}>
-    <Row gutter={16}>
-      <Col span={12}>
-        <DetailItem label="ชื่อ-นามสกุล" value={data.fullname} icon={<UserOutlined />} />
-      </Col>
-    </Row>
-  </Card>
+const SectionTitle: React.FC<{ icon: React.ReactNode; color: string; background: string; children: React.ReactNode }> = ({
+  icon,
+  color,
+  background,
+  children,
+}) => (
+  <div className="flex items-center gap-2 text-base font-semibold">
+    <span className="flex h-7 w-7 items-center justify-center rounded-md" style={{ color, background }}>
+      {icon}
+    </span>
+    {children}
+  </div>
 );
 
-export const WorkDetailCard: React.FC<sectionProps> = ({ data }) => (
-  <Card
-    title={
-      <div className="flex items-center space-x-2">
-        <ClockCircleOutlined className="text-green-500" />
-        <span>ข้อมูลการทำงาน</span>
-      </div>
-    }
-    className="mb-4 shadow-sm hover:shadow-md transition-shadow duration-300"
-    headStyle={{ background: "linear-gradient(135deg, #11998e 0%, #38ef7d 100%)", color: "white" }}>
-    <Row gutter={16}>
-      <Col span={8}>
-        <DetailItem label="วันที่เริ่ม" value={formatDate(data.dateStart)} />
-      </Col>
-      <Col span={8}>
-        <DetailItem label="เวลาเริ่ม" value={data.startTime} />
-      </Col>
-      <Col span={8}>
-        <DetailItem label="เวลาสิ้นสุด" value={data.endTime} />
-      </Col>
-    </Row>
-
-    <Row gutter={16}>
-      <Col span={8}>
-        <DetailItem label="เวลาพัก (ชั่วโมง)" value={formatNumber(data.breakTime)} />
-      </Col>
-      <Col span={8}>
-        <DetailItem label="เวลาทำงาน (ชั่วโมง)" value={formatNumber(data.workingTime)} />
-      </Col>
-      <Col span={8}>
-        <DetailItem label="เวลารวม (ชั่วโมง)" value={formatNumber(data.totalTime)} />
-      </Col>
-    </Row>
-
-    <Row gutter={16}>
-      <Col span={8}>
-        <DetailItem label="ประเภทการทำงาน" value={partTimeTypeText[data.partTimeType] ?? data.partTimeType} />
-      </Col>
-      <Col span={8}>
-        <DetailItem label="ประเภทวัน" value={overtimeTypeDateText(data.typeDate)} />
-      </Col>
-      <Col span={8}>
-        <DetailItem label="ลูกค้า" value={data.customerName} icon={<TeamOutlined />} />
-      </Col>
-    </Row>
-
-    <DetailItem label="รายละเอียดงาน" value={data.detailWork} multiline />
-  </Card>
+/** ชื่อช่องอยู่บน ค่าอยู่ล่าง แสดงทุกช่องเสมอ ช่องที่ไม่มีข้อมูลแสดง "-" */
+const Field: React.FC<{ label: string; wide?: boolean; strong?: boolean; color?: string; children?: React.ReactNode }> = ({
+  label,
+  wide,
+  strong,
+  color,
+  children,
+}) => (
+  <div className={`min-w-0 ${wide ? "col-span-2" : ""}`}>
+    <div style={{ color: MUTED }}>{label}</div>
+    <div className={`mt-0.5 whitespace-pre-wrap break-words ${strong ? "text-base font-semibold" : ""}`} style={color ? { color } : undefined}>
+      {show(children)}
+    </div>
+  </div>
 );
 
-export const TravelDetailCard: React.FC<sectionProps> = ({ data }) => (
-  <Card
-    title={
-      <div className="flex items-center space-x-2">
-        <CarOutlined className="text-orange-500" />
-        <span>ข้อมูลการเดินทางและอื่นๆ</span>
-      </div>
-    }
-    className="mb-4 shadow-sm hover:shadow-md transition-shadow duration-300"
-    headStyle={{ background: "linear-gradient(135deg, #f093fb 0%, #f5576c 100%)", color: "white" }}>
-    <Row gutter={16}>
-      <Col span={8}>
-        <DetailItem label="เดินทางต่างจังหวัด" value={booleanTag(data.checkTravelUpCountry)} />
-      </Col>
-      <Col span={8}>
-        <DetailItem label="ค้างคืน" value={booleanTag(data.checkOvernight)} />
-      </Col>
-      <Col span={8}>
-        <DetailItem label="ใช้รถบริษัท" value={booleanTag(data.checkTravelByCompanyCar)} />
-      </Col>
-    </Row>
+/** ช่องกว้างเท่ากันทุกหัวข้อ เพื่อให้ค่าตรงแนวกันตั้งแต่บนลงล่าง */
+const GRID_HALF = "grid grid-cols-2 gap-x-6 gap-y-3";
 
-    <Row gutter={16}>
-      <Col span={8}>
-        <DetailItem label="ชื่อรถ" value={data.carName} />
-      </Col>
-      <Col span={8}>
-        <DetailItem label="รหัสรถ" value={data.carId} />
-      </Col>
-      <Col span={8}>
-        <DetailItem label="เบอร์โทรติดต่อ" value={data.phoneNumber} icon={<PhoneOutlined />} />
-      </Col>
-    </Row>
-
-    <Row gutter={16}>
-      <Col span={12}>
-        <DetailItem label="ระยะทาง" value={overtimeDistanceText(data)} />
-      </Col>
-      <Col span={12}>
-        <DetailItem label="หมายเหตุ" value={data.other} multiline />
-      </Col>
-    </Row>
-  </Card>
+const Section: React.FC<{ title: React.ReactNode; children: React.ReactNode }> = ({ title, children }) => (
+  <section className="min-w-0">
+    {title}
+    <div className="mt-3">{children}</div>
+  </section>
 );
 
-export const CalculationDetailCard: React.FC<sectionProps> = ({ data }) => {
+export const OvertimeDetail: React.FC<{ data: Record<string, any> }> = ({ data }) => {
   const calculate: calculateItem[] = data.calculate ?? [];
   return (
-    <Card
-      title="การคำนวณค่าตอบแทน"
-      className="shadow-sm hover:shadow-md transition-shadow duration-300"
-      headStyle={{ background: "linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%)", color: "#374151" }}>
-      <div className="space-y-4">
-        {calculate.map((calc, index) => (
-          <div key={index} className="p-4 bg-gradient-to-r from-gray-50 to-blue-50/50 rounded-lg border border-gray-100">
-            <Row gutter={16}>
-              <Col span={6}>
-                <div className="text-center">
-                  <Text type="secondary" className="text-xs block">
-                    ประเภทวัน
-                  </Text>
-                  <Tag color="blue" className="mt-1">
-                    {overtimeTypeDateText(calc.date)}
-                  </Tag>
-                </div>
-              </Col>
-              <Col span={6}>
-                <div className="text-center">
-                  <Text type="secondary" className="text-xs block">
-                    อัตราคูณ
-                  </Text>
-                  <Text strong className="text-lg text-orange-600">
-                    ×{calc.rate}
-                  </Text>
-                </div>
-              </Col>
-              <Col span={6}>
-                <div className="text-center">
-                  <Text type="secondary" className="text-xs block">
-                    ชั่วโมง
-                  </Text>
-                  <Text strong className="text-lg text-green-600">
-                    {calc.timeRate}
-                  </Text>
-                </div>
-              </Col>
-              <Col span={6}>
-                <div className="text-center">
-                  <Text type="secondary" className="text-xs block">
-                    ประเภท
-                  </Text>
-                  <Tag color={calc.typeRate === "overtime" ? "red" : "green"} className="mt-1">
-                    {calc.typeRate === "overtime" ? "ล่วงเวลา" : "เวลาปกติ"}
-                  </Tag>
-                </div>
-              </Col>
-            </Row>
-          </div>
-        ))}
+    <div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="text-lg font-semibold">{show(data.fullname)}</span>
+        <Tag color={statusColor(data.status)} className="!m-0 !text-sm">
+          {overtimeStatusText(data.status)}
+        </Tag>
+        <span style={{ color: MUTED }}>
+          วันที่สร้าง {formatDate(data.createdAt, true)} · ID: {data.overTimeID?.slice(-8)}
+        </span>
       </div>
-    </Card>
+
+      <div className="mt-3 rounded-lg px-5 py-3" style={{ background: "#F0F9FE" }}>
+        <div style={{ color: MUTED }}>รายละเอียดงาน</div>
+        <div className="mt-0.5 whitespace-pre-wrap break-words text-base font-medium">{show(data.detailWork)}</div>
+        <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-5">
+          <Field label="วันที่ทำ OT" strong>{formatDate(data.dateStart)}</Field>
+          <Field label="เวลาเริ่ม - สิ้นสุด" strong>{`${show(data.startTime)} - ${show(data.endTime)}`}</Field>
+          <Field label="เวลารวม" strong>{hours(data.totalTime)}</Field>
+          <Field label="เวลาพัก" strong>{hours(data.breakTime)}</Field>
+          <Field label="เวลาทำงาน" strong color="#0077A8">{hours(data.workingTime)}</Field>
+        </div>
+      </div>
+
+      <div className="mt-6 space-y-7">
+        {/* หัวข้อที่คู่กันอยู่แถวเดียวกัน หัวข้อจึงอยู่ระดับเดียวกันเสมอ ไม่ว่าฝั่งไหนจะยาวกว่า */}
+        <div className="grid gap-x-6 gap-y-7 md:grid-cols-2">
+          <Section
+            title={
+              <SectionTitle icon={<FileTextOutlined />} color="#0077A8" background="#E0F4FD">
+                ข้อมูลการทำงาน
+              </SectionTitle>
+            }>
+            <div className={GRID_HALF}>
+              <Field label="ประเภทการทำงาน">{partTimeTypeText[data.partTimeType] ?? data.partTimeType}</Field>
+              <Field label="ประเภทวัน">{overtimeTypeDateText(data.typeDate)}</Field>
+              <Field label="ลูกค้า" wide>{data.customerName}</Field>
+            </div>
+          </Section>
+          <Section
+            title={
+              <SectionTitle icon={<CalculatorOutlined />} color="#B54708" background="#FEF0DC">
+                การคำนวณค่าตอบแทน
+              </SectionTitle>
+            }>
+            <div className="space-y-2">
+              {calculate.map((row) => {
+                const used = Number(row.timeRate) > 0;
+                return (
+                  <div
+                    key={`${row.date}-${row.typeRate}`}
+                    className="flex items-center justify-between gap-2 rounded-md px-3 py-2"
+                    style={used ? { background: "#FFF6E5" } : { background: "#F9FAFB", color: MUTED }}>
+                    <span>
+                      <span className="font-medium">{row.typeRate === "overtime" ? "ล่วงเวลา" : "เวลาปกติ"}</span> · {overtimeTypeDateText(row.date)}
+                    </span>
+                    <span>
+                      <span className="font-semibold">{row.timeRate} ชม.</span>{" "}
+                      <span style={used ? { color: "#B54708", fontWeight: 600 } : undefined}>อัตราคูณ ×{row.rate}</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </Section>
+        </div>
+
+        <div className="grid gap-x-6 gap-y-7 md:grid-cols-2">
+          <Section
+            title={
+              <SectionTitle icon={<CarOutlined />} color="#6941C6" background="#F0EBFC">
+                ข้อมูลการเดินทางและอื่นๆ
+              </SectionTitle>
+            }>
+            <div className={GRID_HALF}>
+              <Field label="เดินทางต่างจังหวัด">{yesNo(data.checkTravelUpCountry)}</Field>
+              <Field label="ค้างคืน">{yesNo(data.checkOvernight)}</Field>
+              <Field label="ใช้รถบริษัท">{yesNo(data.checkTravelByCompanyCar)}</Field>
+              <Field label="ชื่อรถ">{data.carName}</Field>
+              <Field label="ระยะทาง">{overtimeDistanceText(data)}</Field>
+              <Field label="เบอร์โทรติดต่อ">{data.phoneNumber}</Field>
+            </div>
+          </Section>
+          <Section
+            title={
+              <SectionTitle icon={<CheckCircleOutlined />} color="#067647" background="#DFF7E8">
+                ข้อมูลการอนุมัติ
+              </SectionTitle>
+            }>
+            <div className={GRID_HALF}>
+              <Field label="ผู้อนุมัติ">{data.approvedUser}</Field>
+              <Field label="วันที่อนุมัติ">{formatDate(data.approvedDate, true)}</Field>
+              <Field label="หมายเหตุการอนุมัติ" wide>{data.approvedDetail}</Field>
+            </div>
+          </Section>
+        </div>
+      </div>
+    </div>
   );
 };

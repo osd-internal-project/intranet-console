@@ -1,55 +1,52 @@
 import { IOverTimeForm, overtimeStatusText, overtimeTypeDateText } from "@/app/common/overtime";
-import { dateFormat, dateFormatTime, dateFormatTimeNoTIme } from "@/app/utils";
-import { CheckCircleOutlined, CloseCircleOutlined, StopOutlined, DeleteOutlined } from "@ant-design/icons";
-import { Button, Col, Form, Input, Modal, Row, Table, TablePaginationConfig, TableProps, Tag, Tooltip } from "antd";
-import dayjs from "dayjs";
-import { intersection } from "lodash";
+import { CheckOutlined, CloseOutlined, DeleteOutlined, StopOutlined } from "@ant-design/icons";
+import { Button, Divider, Grid, Table, TablePaginationConfig, TableProps, Tag, Tooltip } from "antd";
 import React from "react";
-import { CalculationDetailCard, PersonalDetailCard, TravelDetailCard, WorkDetailCard } from "./detail-view";
+import { DetailWorkText } from "./detail-work-text";
+import { formatDate, statusColor } from "./detail-view";
 
 export interface Props {
   dataResource: { data: IOverTimeForm[]; total: number };
+  loading: boolean;
   pagination: TablePaginationConfig;
   changePagination: (page: TablePaginationConfig) => void;
-  onFinishUpdate: (values: IOverTimeForm, type: string) => void;
-  onFinishDelete: (id: string) => void;
-  sideMenuGroups: any;
-  handleOpenModal: (status: boolean, data: IOverTimeForm) => void;
-  setOpenModal: (approved: { status: boolean; type: string }) => void;
-  openModal: { status: boolean; type: string };
+  canApprove: (record: IOverTimeForm) => boolean;
+  canReject: (record: IOverTimeForm) => boolean;
+  canDelete: boolean;
+  handleOpenModal: (record: IOverTimeForm) => void;
+  onCancelRecord: (record: IOverTimeForm) => void;
+  onFinishDelete: (record: IOverTimeForm) => void;
 }
+
+interface ActionIconProps {
+  title: string;
+  icon: React.ReactNode;
+  style: React.CSSProperties;
+  disabled?: boolean;
+  onClick: () => void;
+}
+
+const DISABLED_STYLE: React.CSSProperties = { color: "#D0D5DD", background: "transparent", borderColor: "transparent" };
+
+const ActionIcon: React.FC<ActionIconProps> = ({ title, icon, style, disabled, onClick }) => (
+  <Tooltip title={title}>
+    <Button size="small" aria-label={title} icon={icon} disabled={disabled} style={disabled ? DISABLED_STYLE : style} onClick={onClick} />
+  </Tooltip>
+);
 
 const TableOvertimeHistory: React.FC<Props> = ({
   dataResource,
+  loading,
   pagination,
   changePagination,
-  onFinishUpdate,
-  onFinishDelete,
-  sideMenuGroups,
+  canApprove,
+  canReject,
+  canDelete,
   handleOpenModal,
-  setOpenModal,
-  openModal,
+  onCancelRecord,
+  onFinishDelete,
 }): React.ReactElement => {
-  const [formUpdate] = Form.useForm();
-  const dataDetail = formUpdate.getFieldsValue(true);
-  // กฎเดียวกับ update ใน overtime.service.ts ฝั่ง API
-  const canRejectApproved = intersection(sideMenuGroups, ["hr", "admin"]).length > 0;
-  const isRejectingApproved = openModal.type === "reject" && dataDetail.status === "approved";
-
-  const handleUpdateApproved = (status: boolean, data: IOverTimeForm | null, type: string) => {
-    setOpenModal({ status, type });
-    formUpdate.setFieldsValue({
-      ...data,
-      dateStart: data?.dateStart ? dayjs(data?.dateStart) : null,
-      startTime: data?.startTime,
-      endTime: data?.endTime,
-      approvedDate: data?.approvedDate ? dayjs(data?.approvedDate) : null,
-      createdAt: data?.createdAt ? dayjs(data?.createdAt) : null,
-      updatedAt: data?.updatedAt ? dayjs(data?.updatedAt) : null,
-      // เหตุผลเดิมเป็นของตอนอนุมัติ ต้องกรอกใหม่เมื่อเปลี่ยนเป็นไม่อนุมัติ
-      ...(type === "reject" && data?.status === "approved" ? { approvedDetail: undefined } : null),
-    });
-  };
+  const screens = Grid.useBreakpoint();
 
   const columns: TableProps<IOverTimeForm>["columns"] = [
     {
@@ -65,31 +62,11 @@ const TableOvertimeHistory: React.FC<Props> = ({
       title: "สถานะ",
       dataIndex: "status",
       align: "center",
-      render: (status: string) => {
-        let color = "";
-        switch (status) {
-          case "waiting":
-            color = "blue";
-            break;
-          case "approved":
-            color = "green";
-            break;
-          case "reject":
-            color = "red";
-            break;
-          case "cancel":
-            color = "red";
-            break;
-          default:
-            color = "default";
-            break;
-        }
-        return (
-          <div className="flex justify-center">
-            <Tag color={color}>{overtimeStatusText(status)}</Tag>
-          </div>
-        );
-      },
+      render: (status: string) => (
+        <Tag color={statusColor(status)} className="!m-0">
+          {overtimeStatusText(status)}
+        </Tag>
+      ),
     },
     {
       key: "fullname",
@@ -97,22 +74,16 @@ const TableOvertimeHistory: React.FC<Props> = ({
       dataIndex: "fullname",
     },
     {
-      key: "createdAt",
-      title: "วันที่สร้าง",
-      dataIndex: "createdAt",
-      render: (_) => dateFormat(_),
+      key: "detailWork",
+      title: "รายละเอียด",
+      dataIndex: "detailWork",
+      render: (_) => <DetailWorkText text={_} />,
     },
     {
       key: "dateStart",
       title: "วันที่ทำ OT",
       dataIndex: "dateStart",
-      render: (_) => dateFormatTimeNoTIme(_),
-    },
-    {
-      key: "detailWork",
-      title: "รายละเอียด",
-      dataIndex: "detailWork",
-      width: "120px",
+      render: (_) => formatDate(_),
     },
     {
       key: "id",
@@ -138,147 +109,89 @@ const TableOvertimeHistory: React.FC<Props> = ({
       align: "center",
     },
     {
-      key: "workingTime",
-      title: "ทำงาน",
-      dataIndex: "workingTime",
-      align: "center",
-    },
-    {
       key: "breakTime",
       title: "พัก",
       dataIndex: "breakTime",
       align: "center",
     },
     {
-      key: "id",
-      title: "รายละเอียด",
-      dataIndex: "id",
-      render: (status, record) => {
-        return <Button type="primary" size="small" onClick={() => handleOpenModal(true, record)}>{`รายละเอียด`}</Button>;
-      },
+      key: "workingTime",
+      title: "ทำงาน",
+      dataIndex: "workingTime",
+      align: "center",
     },
     {
-      fixed: "right",
-      key: "id",
+      key: "createdAt",
+      title: "วันที่สร้าง",
+      dataIndex: "createdAt",
+      render: (_) => formatDate(_, true),
+    },
+    {
+      key: "view",
+      title: "ดูข้อมูล",
+      dataIndex: "id",
+      align: "center",
+      render: (_, record) => (
+        <Button size="small" type="primary" ghost onClick={() => handleOpenModal(record)}>
+          ดูข้อมูล
+        </Button>
+      ),
+    },
+    {
+      fixed: screens.md ? "right" : undefined,
+      key: "action",
       title: "...",
       dataIndex: "id",
-      render: (_, record) => {
-        return (
-          <div className="flex justify-center gap-1">
-            <Tooltip title="อนุมัติ">
-              <Button
-                size="small"
-                type="link"
-                icon={<CheckCircleOutlined />}
-                onClick={() => handleUpdateApproved(true, record, "approved")}
-                disabled={record.status !== "waiting"}
-              />
-            </Tooltip>
-
-            <Tooltip title="ไม่อนุมัติ">
-              <Button
-                size="small"
-                type="link"
-                danger
-                icon={<CloseCircleOutlined />}
-                onClick={() => handleUpdateApproved(true, record, "reject")}
-                disabled={record.status !== "waiting" && !(record.status === "approved" && canRejectApproved)}
-              />
-            </Tooltip>
-
-            <Tooltip title="ยกเลิก">
-              <Button
-                size="small"
-                type="link"
-                danger
-                icon={<StopOutlined />}
-                onClick={() => handleUpdateApproved(true, record, "cancel")}
-                disabled={record.status !== "waiting"}
-              />
-            </Tooltip>
-
-            {intersection(sideMenuGroups, ["hr"]).length ? (
-              <Tooltip title="ลบ">
-                <Button
-                  size="small"
-                  type="link"
-                  danger
-                  icon={<DeleteOutlined />}
-                  onClick={() => onFinishDelete(record.overTimeID ? record.overTimeID : "")}
-                />
-              </Tooltip>
-            ) : null}
-          </div>
-        );
-      },
-      width: 150,
       align: "center",
+      render: (_, record) => (
+        <div className="flex items-center justify-center gap-2">
+          <ActionIcon
+            title="อนุมัติ"
+            icon={<CheckOutlined />}
+            style={{ color: "#fff", background: "#15803D", borderColor: "#15803D" }}
+            disabled={!canApprove(record)}
+            onClick={() => handleOpenModal(record)}
+          />
+          <ActionIcon
+            title="ไม่อนุมัติ"
+            icon={<CloseOutlined />}
+            style={{ color: "#D92D20", background: "#FEF3F2", borderColor: "#FDA29B" }}
+            disabled={!canReject(record)}
+            onClick={() => handleOpenModal(record)}
+          />
+          <ActionIcon
+            title="ยกเลิก"
+            icon={<StopOutlined />}
+            style={{ color: "#475467", background: "#fff", borderColor: "#98A2B3", borderStyle: "dashed" }}
+            disabled={record.status !== "waiting"}
+            onClick={() => onCancelRecord(record)}
+          />
+          {canDelete ? (
+            <>
+              <Divider type="vertical" className="!mx-0" />
+              <ActionIcon
+                title="ลบ"
+                icon={<DeleteOutlined />}
+                style={{ color: "#D92D20", background: "transparent", borderColor: "transparent" }}
+                onClick={() => onFinishDelete(record)}
+              />
+            </>
+          ) : null}
+        </div>
+      ),
     },
   ];
   return (
-    <div>
-      <Table
-        columns={columns}
-        size="small"
-        dataSource={dataResource.data}
-        rowKey="id"
-        onChange={changePagination}
-        pagination={{ ...pagination, total: dataResource.total, showSizeChanger: true }}
-        scroll={{ x: "max-content" }}
-      />
-      {openModal.status ? (
-        <>
-          <Modal
-            width={900}
-            title={`${openModal.type === "cancel" ? "ยกเลิก" : openModal.type === "reject" ? "ไม่อนุมัติ" : "อนุมัติ"}`}
-            closable={{ "aria-label": "Custom Close Button" }}
-            open={openModal.status}
-            footer={false}
-            onCancel={() => handleUpdateApproved(false, null, "close")}>
-            <Form form={formUpdate} layout="vertical" onFinish={(record) => onFinishUpdate(record, openModal.type)} className="space-y-4">
-              <Form.Item name="overTimeID" label="Overtime ID" hidden>
-                <Input readOnly />
-              </Form.Item>
-              <Row gutter={24}>
-                <Col span={24}>
-                  <PersonalDetailCard data={dataDetail} />
-                </Col>
-
-                <Col span={24}>
-                  <WorkDetailCard data={dataDetail} />
-                </Col>
-
-                <Col span={24}>
-                  <TravelDetailCard data={dataDetail} />
-                </Col>
-
-                <Col span={24}>
-                  <CalculationDetailCard data={dataDetail} />
-                </Col>
-              </Row>
-
-              <Form.Item
-                name="approvedDetail"
-                label="รายละเอียดการดำเนินการ"
-                rules={isRejectingApproved ? [{ required: true, whitespace: true, message: "กรุณาระบุเหตุผล" }] : []}>
-                <Input.TextArea rows={3} placeholder="เช่น งานเรียบร้อยดี / มีปัญหา..." />
-              </Form.Item>
-              <div className="flex justify-center gap-2">
-                <Button
-                  htmlType="submit"
-                  type="primary"
-                  style={{
-                    backgroundColor: openModal.type === "reject" || openModal.type === "cancel" ? "#ff4d4f" : "#228B22",
-                    borderColor: openModal.type === "reject" || openModal.type === "cancel" ? "#ff4d4f" : "#228B22",
-                  }}>
-                  {`${openModal.type === "cancel" ? "ยกเลิก" : openModal.type === "reject" ? "ไม่อนุมัติ" : "อนุมัติ"}`}
-                </Button>
-              </div>
-            </Form>
-          </Modal>
-        </>
-      ) : null}
-    </div>
+    <Table
+      columns={columns}
+      size="small"
+      loading={loading}
+      dataSource={dataResource.data}
+      rowKey="id"
+      onChange={changePagination}
+      pagination={{ ...pagination, total: dataResource.total, showSizeChanger: true }}
+      scroll={{ x: "max-content" }}
+    />
   );
 };
 

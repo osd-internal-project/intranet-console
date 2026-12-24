@@ -1,5 +1,5 @@
 "use client";
-import React, { useContext, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import dayjs, { Dayjs } from "dayjs";
 import { useId24 } from "@/components/drivers/id24/Id24Provider";
 import { loadAppConfig } from "@/app/config/app-config";
@@ -11,8 +11,8 @@ import { TableOvertime } from "./components/table";
 import { IOverTimeForm } from "@/app/common/overtime";
 import { ModalOvertimeHistory } from "./components/modal";
 import { ExclamationCircleFilled } from "@ant-design/icons";
-import { UserContectType, UserContext } from "@/app/config/userContext";
-import { notifySuccess } from "@/app/utils/message";
+import { ApiError } from "@/app/lib/axios/error-interceptor";
+import { notifyError, notifySuccess } from "@/app/utils/message";
 export interface THoliday {
   id: number;
   holidaysName: string;
@@ -26,7 +26,6 @@ export interface THoliday {
 export default function OverTimeCalendatPage() {
   const { id24Axios } = useId24();
 
-  const { user } = (useContext(UserContext) as UserContectType) || { user: null };
   const baseUrlIntra = id24Axios(loadAppConfig().NEXT_PUBLIC_API_BASE_URL_INTRANET);
   const [formDetail] = Form.useForm();
   const [calendar, setCalendar] = useState<IOverTimeForm[]>([]);
@@ -104,23 +103,25 @@ export default function OverTimeCalendatPage() {
     setOpenModal(status);
   };
 
-  const onFinishUpdate = async (type: string, id: string) => {
+  const handleCancel = (id: string) => {
     Modal.confirm({
-      title: <>{type === "cancel" ? "Cancel" : "Approved"}</>,
+      title: "ยืนยันยกเลิกคำขอ OT",
       icon: <ExclamationCircleFilled />,
-      content: <>{type === "cancel" ? "Are you sure you want to cancel this ?" : "Are you sure you want to Approved this ?"}</>,
-      okText: "Confirm",
+      content: "ยกเลิกแล้วจะเปลี่ยนกลับไม่ได้ ต้องสร้างคำขอใหม่",
+      okText: "ยกเลิกคำขอ",
       okButtonProps: { type: "primary", danger: true },
-      cancelText: "Cancel",
+      cancelText: "กลับ",
       onOk: async () => {
-        const data = { userId: user?.userId, fullName: `${user?.firstNameTh} ${user?.lastNameTh}` };
-        const res = await OverTimeServices(baseUrlIntra).update(id as string, type, "", data);
-        if (res) {
-          notifySuccess(type === "cancel" ? "overtime.cancel" : "overtime.approve");
+        try {
+          await OverTimeServices(baseUrlIntra).cancelOwn(id);
+          notifySuccess("overtime.cancel");
+        } catch (error) {
+          notifyError(error, "overtime.cancel");
+          // 409 = ผู้อนุมัติดำเนินการไปแล้ว ต้องโหลดสถานะใหม่
+          if (!(error instanceof ApiError && error.status === 409)) return;
         }
         setloading(true);
       },
-      onCancel() {},
     });
   };
 
@@ -139,7 +140,7 @@ export default function OverTimeCalendatPage() {
           changePagination={changePagination}
           pagination={pagination}
           handleOpenModal={handleOpenModal}
-          onFinishUpdate={onFinishUpdate}
+          onCancel={handleCancel}
         />
       ),
     },

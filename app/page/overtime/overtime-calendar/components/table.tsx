@@ -1,7 +1,7 @@
 import { Button, Table, TablePaginationConfig, TableProps, Tag, Tooltip } from "antd";
 import React from "react";
 import { dateFormatTimeNoTIme } from "@/app/utils";
-import { IOverTimeForm } from "@/app/common/overtime";
+import { IOverTimeForm, overtimeStatusText, overtimeTypeDateText } from "@/app/common/overtime";
 import { StopOutlined } from "@ant-design/icons";
 
 export interface props {
@@ -9,10 +9,10 @@ export interface props {
   changePagination: (page: TablePaginationConfig) => void;
   pagination: TablePaginationConfig;
   handleOpenModal: (status: boolean, data: IOverTimeForm) => void;
-  onFinishUpdate: (type: string, id: string) => void;
+  onCancel: (id: string) => void;
 }
 
-export const TableOvertime: React.FC<props> = ({ dataTable, changePagination, pagination, handleOpenModal, onFinishUpdate }): React.ReactElement => {
+export const TableOvertime: React.FC<props> = ({ dataTable, changePagination, pagination, handleOpenModal, onCancel }): React.ReactElement => {
   const columns: TableProps<IOverTimeForm>["columns"] = [
     {
       key: "no",
@@ -45,7 +45,7 @@ export const TableOvertime: React.FC<props> = ({ dataTable, changePagination, pa
       key: "typeDate",
       title: "วันที่ทำการ",
       dataIndex: "typeDate",
-      render: (_) => <span>{_ === "normal" ? "วันปกติ" : "วันหยุด"}</span>,
+      render: (_) => <span>{overtimeTypeDateText(_)}</span>,
     },
 
     {
@@ -77,30 +77,24 @@ export const TableOvertime: React.FC<props> = ({ dataTable, changePagination, pa
       dataIndex: "status",
       render: (status) => {
         let color = "";
-        let text = "";
         switch (status) {
           case "waiting":
             color = "blue";
-            text = "กำลังรออนุมัติ";
             break;
           case "approved":
             color = "green";
-            text = "อนุมัติสำเร็จ";
             break;
           case "reject":
             color = "red";
-            text = "ไม่อนุมัติ";
             break;
           case "cancel":
             color = "red";
-            text = "ยกเลิกการจอง";
             break;
           default:
             color = "default";
-            text = "Unknown Status";
             break;
         }
-        return <Tag color={color}>{text}</Tag>;
+        return <Tag color={color}>{overtimeStatusText(status)}</Tag>;
       },
     },
     {
@@ -128,7 +122,7 @@ export const TableOvertime: React.FC<props> = ({ dataTable, changePagination, pa
                 type="link"
                 danger
                 icon={<StopOutlined />}
-                onClick={() => onFinishUpdate("cancel", record?.overTimeID as string)}
+                onClick={() => onCancel(record?.overTimeID as string)}
                 disabled={record.status !== "waiting"}>{`ยกเลิก`}</Button>
             </Tooltip>
           </div>

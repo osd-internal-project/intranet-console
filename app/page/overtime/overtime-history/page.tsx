@@ -1,5 +1,5 @@
 "use client";
-import React, { useContext, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Breadcrumb, Card, Divider, Form, Modal, Result, TablePaginationConfig } from "antd";
 import { FilterOverTimeHistory } from "./components/filter";
 import { useId24 } from "@/components/drivers/id24/Id24Provider";
@@ -8,19 +8,20 @@ import OverTimeServices from "@/app/services/overtime.service";
 import { IOverTimeForm } from "@/app/common/overtime";
 import TableOvertimeHistory from "./components/table";
 import { ExclamationCircleFilled } from "@ant-design/icons";
-import { UserContectType, UserContext, useUserAccess } from "@/app/config/userContext";
+import { useUserAccess } from "@/app/config/userContext";
 import { saveAs } from "file-saver";
 import dayjs from "dayjs";
 import { ModalOvertimeHistory } from "./components/modal";
 
+import { ApiError } from "@/app/lib/axios/error-interceptor";
 import { notifyError, notifySuccess } from "@/app/utils/message";
 const OvertimeHistory = () => {
   const { id24Axios } = useId24();
-  const { user } = (useContext(UserContext) as UserContectType) || { user: null };
   const { roleCodes: sideMenuGroups, accessRole } = useUserAccess();
   // ต้องตรงกับ rule ของเมนู overtime/overtime-history ใน app/config/menu.tsx
   const canViewPage = accessRole(["header", "admin", "hr"]);
-  const isHr = accessRole(["hr"]);
+  // ขอบเขตต้องตรงกับ FULL_ACCESS_ROLES ใน report-ot.service.ts เพื่อให้ตารางเท่ากับ Excel
+  const canViewAll = accessRole(["hr", "admin"]);
   const baseUrlIntra = id24Axios(loadAppConfig().NEXT_PUBLIC_API_BASE_URL_INTRANET);
   const baseUrlReport = id24Axios(loadAppConfig().NEXT_PUBLIC_API_BASE_URL_REPORT);
   const [filterForm] = Form.useForm();
@@ -47,7 +48,7 @@ const OvertimeHistory = () => {
     try {
       const skip = (Number(pagination.current) - 1) * Number(pagination.pageSize);
       const take = Number(pagination.pageSize);
-      const overtime = isHr
+      const overtime = canViewAll
         ? await OverTimeServices(baseUrlIntra).findManyHr(skip, take, params)
         : await OverTimeServices(baseUrlIntra).findMany(skip, take, params);
       setDataResource({ data: overtime.data, total: overtime.total });
@@ -61,14 +62,18 @@ const OvertimeHistory = () => {
   };
 
   const handleExport = async () => {
-    const response = await OverTimeServices(baseUrlReport).exportReport({
-      search: params,
-    });
-    const blob = new Blob([response], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    });
-    saveAs(blob, `รายงานการทำงานล่วงเวลา-${dayjs(new Date()).format("YYYYMMDDHHmmss")}.xlsx`);
-    notifySuccess("report.export");
+    try {
+      const response = await OverTimeServices(baseUrlReport).exportReport({
+        search: params,
+      });
+      const blob = new Blob([response], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      saveAs(blob, `รายงานการทำงานล่วงเวลา-${dayjs(new Date()).format("YYYYMMDDHHmmss")}.xlsx`);
+      notifySuccess("report.export");
+    } catch (error) {
+      notifyError(error, "report.export");
+    }
   };
 
   const onSearch = async (value: object) => {
@@ -89,6 +94,7 @@ const OvertimeHistory = () => {
 
   const onFinishUpdate = (values: IOverTimeForm, type: string) => {
     if (!values.overTimeID) return;
+    const action = type === "cancel" ? "overtime.cancel" : type === "reject" ? "overtime.reject" : "overtime.approve";
     Modal.confirm({
       title: <>{type === "cancel" ? "Cancel " : type === "reject" ? "Not Approved" : "Approved"}</>,
       icon: <ExclamationCircleFilled />,
@@ -111,17 +117,17 @@ const OvertimeHistory = () => {
         },
       },
       onOk: async () => {
-        const detailUser = { userId: user?.userId, fullName: `${user?.firstNameTh} ${user?.lastNameTh}` };
-        const res = await OverTimeServices(baseUrlIntra).update(values?.overTimeID as string, type, values.approvedDetail as string, detailUser);
-        if (res) {
-          notifySuccess(
-            type === "cancel" ? "overtime.cancel" : type === "reject" ? "overtime.reject" : "overtime.approve",
-          );
-
-          setOpenModal(false);
-          setOpenModalApproved({ status: false, type: "create" });
-          setLoading(true);
+        try {
+          await OverTimeServices(baseUrlIntra).update(values?.overTimeID as string, type, values.approvedDetail as string);
+          notifySuccess(action);
+        } catch (error) {
+          notifyError(error, action);
+          // 409 = มีคนดำเนินการไปแล้ว ข้อมูลบนจอเก่า จึงปิดหน้าต่างและโหลดใหม่ ส่วนกรณีอื่นคงสิ่งที่กรอกไว้
+          if (!(error instanceof ApiError && error.status === 409)) return;
         }
+        setOpenModal(false);
+        setOpenModalApproved({ status: false, type: "create" });
+        setLoading(true);
       },
       onCancel() {},
     });
@@ -135,10 +141,12 @@ const OvertimeHistory = () => {
       content: <>{"Are you sure you want to delete this ?"}</>,
 
       onOk: async () => {
-        const res = await OverTimeServices(baseUrlIntra).delete(id);
-        if (res) {
+        try {
+          await OverTimeServices(baseUrlIntra).delete(id);
           notifySuccess("overtime.delete");
           setLoading(true);
+        } catch (error) {
+          notifyError(error, "overtime.delete");
         }
       },
       onCancel() {},

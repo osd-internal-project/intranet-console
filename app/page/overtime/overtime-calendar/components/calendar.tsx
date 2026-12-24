@@ -13,7 +13,7 @@ import {
   CloseCircleOutlined,
 } from "@ant-design/icons";
 import { checkIcon, loadingIcon } from "@/components/icon";
-import { IOverTimeForm, overtimeDistanceText } from "@/app/common/overtime";
+import { IOverTimeForm, OVERTIME_STATUS_OPTIONS, overtimeDistanceText, overtimeStatusText } from "@/app/common/overtime";
 
 const { Text } = Typography;
 
@@ -28,7 +28,6 @@ const CalendarPage: React.FC<props> = ({ calendar, handleChangeMonth }): React.R
   const [visible, setVisible] = useState<boolean>(false);
   const [form] = Form.useForm();
   const detail = form.getFieldsValue(true);
-  const { Option } = Select;
 
   const handleOk = () => {
     setVisible(true);
@@ -45,7 +44,6 @@ const CalendarPage: React.FC<props> = ({ calendar, handleChangeMonth }): React.R
         return {
           color: "success",
           icon: <CheckCircleOutlined />,
-          text: "อนุมัติ",
           bgColor: "bg-green-50",
           borderColor: "border-green-200",
         };
@@ -53,7 +51,6 @@ const CalendarPage: React.FC<props> = ({ calendar, handleChangeMonth }): React.R
         return {
           color: "warning",
           icon: <ExclamationCircleOutlined />,
-          text: "รอดำเนินการ",
           bgColor: "bg-yellow-50",
           borderColor: "border-yellow-200",
         };
@@ -61,7 +58,6 @@ const CalendarPage: React.FC<props> = ({ calendar, handleChangeMonth }): React.R
         return {
           color: "error",
           icon: <CloseCircleOutlined />,
-          text: "ยกเลิก",
           bgColor: "bg-red-50",
           borderColor: "border-red-200",
         };
@@ -69,7 +65,6 @@ const CalendarPage: React.FC<props> = ({ calendar, handleChangeMonth }): React.R
         return {
           color: "default",
           icon: <ExclamationCircleOutlined />,
-          text: "ไม่อนุมัติ",
           bgColor: "bg-gray-50",
           borderColor: "border-gray-200",
         };
@@ -117,8 +112,9 @@ const CalendarPage: React.FC<props> = ({ calendar, handleChangeMonth }): React.R
 
   const handleSelectSlot = (slotInfo: { start: any; end: any; action: "select" | "click" | "doubleClick" }) => {
     const clickedDate = dayjs(slotInfo.start).startOf("day");
-    const hasEvent = calendar.some((event: any) => dayjs(event.holidaysDate).startOf("day").isSame(clickedDate));
-    if (!hasEvent) {
+    // รายการ OT ไม่มี holidaysDate และ dayjs(undefined) คือวันนี้ จึงต้องดูเฉพาะวันหยุด
+    const isHoliday = calendar.some((event: any) => event.type === "holiday" && dayjs(event.holidaysDate).startOf("day").isSame(clickedDate));
+    if (!isHoliday) {
       window.location.href = `${window.location.origin}/page/overtime/overtime-form?date=${dayjs(slotInfo.start).format("YYYY-MM-DD")}`;
     }
   };
@@ -162,7 +158,7 @@ const CalendarPage: React.FC<props> = ({ calendar, handleChangeMonth }): React.R
                 </div>
                 <div className="text-right">
                   <Tag icon={statusConfig.icon} color={statusConfig.color} className="px-3 py-1 text-sm font-medium">
-                    {statusConfig.text}
+                    {overtimeStatusText(detail.status)}
                   </Tag>
                   <div className="text-xs text-gray-500 mt-1">{dayjs(detail.createdAt).format("DD/MM/YYYY HH:mm")}</div>
                 </div>
@@ -229,12 +225,7 @@ const CalendarPage: React.FC<props> = ({ calendar, handleChangeMonth }): React.R
                     name="status"
                     label={<span className="text-sm font-medium text-gray-700">สถานะ</span>}
                     rules={[{ required: true, message: "กรุณาเลือกสถานะ" }]}>
-                    <Select placeholder="เลือกสถานะ" disabled className="rounded-lg">
-                      <Option value="waiting">รอดำเนินการ</Option>
-                      <Option value="approved">อนุมัติ</Option>
-                      <Option value="reject">ไม่อนุมัติ</Option>
-                      <Option value="cancel">ยกเลิก</Option>
-                    </Select>
+                    <Select placeholder="เลือกสถานะ" disabled className="rounded-lg" options={OVERTIME_STATUS_OPTIONS} />
                   </Form.Item>
                 </Col>
               </Row>

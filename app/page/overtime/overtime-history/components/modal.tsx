@@ -1,4 +1,4 @@
-import { IOverTimeForm } from "@/app/common/overtime";
+import { IOverTimeForm, overtimeStatusText } from "@/app/common/overtime";
 import { FormInstance, Modal, Badge, Row, Col, Card, Typography, Tag } from "antd";
 import React from "react";
 import { UserOutlined, CheckCircleOutlined, FileTextOutlined } from "@ant-design/icons";
@@ -11,7 +11,6 @@ import {
   WorkDetailCard,
   formatDate,
   statusColor,
-  statusText,
 } from "./detail-view";
 
 const { Text, Title } = Typography;
@@ -66,7 +65,7 @@ export const ModalOvertimeHistory: React.FC<props> = ({ formDetail, openModal, h
                     สถานะ:{" "}
                   </Text>
                   <Tag color={statusColor(dataDetail.status)} className="px-3 py-1 rounded-full">
-                    {statusText(dataDetail.status)}
+                    {overtimeStatusText(dataDetail.status)}
                   </Tag>
                   {dataDetail.createdAt && (
                     <Text type="secondary" className="text-sm ml-4">
@@ -112,7 +111,7 @@ export const ModalOvertimeHistory: React.FC<props> = ({ formDetail, openModal, h
                       <DetailItem label="วันที่อนุมัติ" value={formatDate(dataDetail.approvedDate, true)} />
                     </Col>
                     <Col span={8}>
-                      <DetailItem label="สถานะ" value={dataDetail.status ? statusText(dataDetail.status) : ""} />
+                      <DetailItem label="สถานะ" value={dataDetail.status ? overtimeStatusText(dataDetail.status) : ""} />
                     </Col>
                   </Row>
 

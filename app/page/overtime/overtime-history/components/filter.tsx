@@ -1,4 +1,4 @@
-import { IOverTimeForm } from "@/app/common/overtime";
+import { IOverTimeForm, OVERTIME_STATUS_OPTIONS, OVERTIME_TYPE_DATE_OPTIONS } from "@/app/common/overtime";
 import { ExcelIcon } from "@/components/icon";
 import { FilterOutlined } from "@ant-design/icons";
 import { Button, Form, Input, DatePicker, Popover, FormInstance, Select } from "antd";
@@ -33,12 +33,7 @@ export const FilterOverTimeHistory: React.FC<props> = ({
             showSearch
             optionFilterProp="label"
             placeholder="Select Status"
-            options={[
-              { value: "waiting", label: "กำลังรออนุมัติ" },
-              { value: "approved", label: "อนุมัติสำเร็จ" },
-              { value: "cancel", label: "ยกเลิก" },
-              { value: "reject", label: "ไม่อนุมัติ" },
-            ]}
+            options={OVERTIME_STATUS_OPTIONS}
           />
         </Form.Item>
         <Form.Item label="ชื่อ" name="fullname">
@@ -51,10 +46,7 @@ export const FilterOverTimeHistory: React.FC<props> = ({
             showSearch
             optionFilterProp="label"
             placeholder="Select Value"
-            options={[
-              { value: "normal", label: "วันปกติ" },
-              { value: "dayoff", label: "วันหยุด" },
-            ]}
+            options={OVERTIME_TYPE_DATE_OPTIONS}
           />
         </Form.Item>
         <Form.Item label="วันที่ทำ OT" name="dateStart">

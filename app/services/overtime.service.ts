@@ -1,6 +1,6 @@
 import { AxiosInstance } from "axios";
 import { IOverTimeForm } from "../common/overtime";
-import dayjs, { Dayjs } from "dayjs";
+import { Dayjs } from "dayjs";
 
 export interface TServices {
   findAll: () => Promise<IOverTimeForm[]>;
@@ -10,7 +10,8 @@ export interface TServices {
   findCalendar: (month: Date | Dayjs | string) => Promise<IOverTimeForm[]>;
   findMasterOt: (date: any) => Promise<number>;
   create: (condition: any) => Promise<any[]>;
-  update: (overTimeID: string, type: string, description: string, user: { userId?: string; fullName?: string }) => Promise<any[]>;
+  update: (overTimeID: string, type: string, description: string) => Promise<any[]>;
+  cancelOwn: (overTimeID: string) => Promise<any>;
   delete: (overTimeID: string) => Promise<any[]>;
   exportReport: (page: { search: object }) => Promise<ArrayBuffer>;
 }
@@ -36,10 +37,6 @@ const OverTimeServices = (axiosInstance: AxiosInstance): TServices => {
         .get(`${baseUrl}/find-many`, { params: { take, skip, params } })
         .then((res) => {
           return res.data;
-        })
-        .catch((err) => {
-          console.log(err);
-          return [];
         });
     },
     findManyHr: async (skip, take, params) => {
@@ -47,10 +44,6 @@ const OverTimeServices = (axiosInstance: AxiosInstance): TServices => {
         .get(`${baseUrl}/find-many-hr`, { params: { take, skip, params } })
         .then((res) => {
           return res.data;
-        })
-        .catch((err) => {
-          console.log(err);
-          return [];
         });
     },
     findById: async (skip, take) => {
@@ -94,14 +87,19 @@ const OverTimeServices = (axiosInstance: AxiosInstance): TServices => {
           return res.data;
         });
     },
-    update: async (overTimeID: string, type: string, description: string, user: { userId?: string; fullName?: string }) => {
+    update: async (overTimeID: string, type: string, description: string) => {
       return await axiosInstance
         .patch(`${baseUrl}/${overTimeID}`, {
           status: type,
-          approvedUser: user.fullName,
-          approvedDate: dayjs(new Date()),
           approvedDetail: description,
         })
+        .then((res) => {
+          return res.data;
+        });
+    },
+    cancelOwn: async (overTimeID: string) => {
+      return await axiosInstance
+        .patch(`${baseUrl}/${overTimeID}/cancel`)
         .then((res) => {
           return res.data;
         });
@@ -118,10 +116,6 @@ const OverTimeServices = (axiosInstance: AxiosInstance): TServices => {
         .get(`${baseReportOt}/export`, { params: req.search, responseType: "blob" })
         .then((res) => {
           return res.data;
-        })
-        .catch((err) => {
-          console.log(err);
-          return [];
         });
     },
   };

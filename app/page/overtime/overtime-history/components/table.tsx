@@ -1,4 +1,4 @@
-import { IOverTimeForm } from "@/app/common/overtime";
+import { IOverTimeForm, overtimeStatusText, overtimeTypeDateText } from "@/app/common/overtime";
 import { dateFormat, dateFormatTime, dateFormatTimeNoTIme } from "@/app/utils";
 import { CheckCircleOutlined, CloseCircleOutlined, StopOutlined, DeleteOutlined } from "@ant-design/icons";
 import { Button, Col, Form, Input, Modal, Row, Table, TablePaginationConfig, TableProps, Tag, Tooltip } from "antd";
@@ -32,6 +32,9 @@ const TableOvertimeHistory: React.FC<Props> = ({
 }): React.ReactElement => {
   const [formUpdate] = Form.useForm();
   const dataDetail = formUpdate.getFieldsValue(true);
+  // กฎเดียวกับ update ใน overtime.service.ts ฝั่ง API
+  const canRejectApproved = intersection(sideMenuGroups, ["hr", "admin"]).length > 0;
+  const isRejectingApproved = openModal.type === "reject" && dataDetail.status === "approved";
 
   const handleUpdateApproved = (status: boolean, data: IOverTimeForm | null, type: string) => {
     setOpenModal({ status, type });
@@ -43,6 +46,8 @@ const TableOvertimeHistory: React.FC<Props> = ({
       approvedDate: data?.approvedDate ? dayjs(data?.approvedDate) : null,
       createdAt: data?.createdAt ? dayjs(data?.createdAt) : null,
       updatedAt: data?.updatedAt ? dayjs(data?.updatedAt) : null,
+      // เหตุผลเดิมเป็นของตอนอนุมัติ ต้องกรอกใหม่เมื่อเปลี่ยนเป็นไม่อนุมัติ
+      ...(type === "reject" && data?.status === "approved" ? { approvedDetail: undefined } : null),
     });
   };
 
@@ -62,32 +67,26 @@ const TableOvertimeHistory: React.FC<Props> = ({
       align: "center",
       render: (status: string) => {
         let color = "";
-        let text = "";
         switch (status) {
           case "waiting":
             color = "blue";
-            text = "กำลังรออนุมัติ";
             break;
           case "approved":
             color = "green";
-            text = "อนุมัติสำเร็จ";
             break;
           case "reject":
             color = "red";
-            text = "ไม่อนุมัติ";
             break;
           case "cancel":
             color = "red";
-            text = "ยกเลิก";
             break;
           default:
             color = "default";
-            text = "Unknown Status";
             break;
         }
         return (
           <div className="flex justify-center">
-            <Tag color={color}>{text}</Tag>
+            <Tag color={color}>{overtimeStatusText(status)}</Tag>
           </div>
         );
       },
@@ -130,7 +129,7 @@ const TableOvertimeHistory: React.FC<Props> = ({
       key: "typeDate",
       title: "วันที่ทำการ",
       dataIndex: "typeDate",
-      render: (_) => <span>{_ === "normal" ? "วันปกติ" : "วันหยุด"}</span>,
+      render: (_) => <span>{overtimeTypeDateText(_)}</span>,
     },
     {
       key: "totalTime",
@@ -177,7 +176,14 @@ const TableOvertimeHistory: React.FC<Props> = ({
             </Tooltip>
 
             <Tooltip title="ไม่อนุมัติ">
-              <Button size="small" type="link" danger icon={<CloseCircleOutlined />} onClick={() => handleUpdateApproved(true, record, "reject")} />
+              <Button
+                size="small"
+                type="link"
+                danger
+                icon={<CloseCircleOutlined />}
+                onClick={() => handleUpdateApproved(true, record, "reject")}
+                disabled={record.status !== "waiting" && !(record.status === "approved" && canRejectApproved)}
+              />
             </Tooltip>
 
             <Tooltip title="ยกเลิก">
@@ -251,7 +257,10 @@ const TableOvertimeHistory: React.FC<Props> = ({
                 </Col>
               </Row>
 
-              <Form.Item name="approvedDetail" label="รายละเอียดการดำเนินการ">
+              <Form.Item
+                name="approvedDetail"
+                label="รายละเอียดการดำเนินการ"
+                rules={isRejectingApproved ? [{ required: true, whitespace: true, message: "กรุณาระบุเหตุผล" }] : []}>
                 <Input.TextArea rows={3} placeholder="เช่น งานเรียบร้อยดี / มีปัญหา..." />
               </Form.Item>
               <div className="flex justify-center gap-2">

@@ -1,4 +1,4 @@
-import { IOverTimeForm, overtimeDistanceText } from "@/app/common/overtime";
+import { IOverTimeForm, OVERTIME_STATUS_OPTIONS, OVERTIME_TYPE_DATE_OPTIONS, overtimeDistanceText, overtimeStatusText, overtimeTypeDateText } from "@/app/common/overtime";
 import {
   FormInstance,
   Modal,
@@ -53,18 +53,6 @@ export const ModalOvertimeHistory: React.FC<props> = ({ formDetail, openModal, h
     }
   };
 
-  const getStatusText = (status: string) => {
-    switch (status) {
-      case "approved":
-        return "อนุมัติแล้ว";
-      case "waiting":
-        return "รออนุมัติ";
-      case "cancel":
-        return "ไม่อนุมัติ";
-      default:
-        return status;
-    }
-  };
   return (
     <div className="p-8">
       <Modal
@@ -103,7 +91,7 @@ export const ModalOvertimeHistory: React.FC<props> = ({ formDetail, openModal, h
                     สถานะ:
                   </Text>
                   <Tag color={getStatusColor(dataDetail.status)} className="px-3 py-1 rounded-full">
-                    {getStatusText(dataDetail.status)}
+                    {overtimeStatusText(dataDetail.status)}
                   </Tag>
                 </div>
                 <Text type="secondary" className="text-sm">
@@ -201,10 +189,7 @@ export const ModalOvertimeHistory: React.FC<props> = ({ formDetail, openModal, h
                     </Col>
                     <Col span={8}>
                       <Form.Item label="ประเภทวัน" name="typeDate">
-                        <Select className="rounded-lg" placeholder="เลือกประเภทวัน" disabled>
-                          <Option value="day-off">วันหยุด</Option>
-                          <Option value="working">วันทำการ</Option>
-                        </Select>
+                        <Select className="rounded-lg" placeholder="เลือกประเภทวัน" disabled options={OVERTIME_TYPE_DATE_OPTIONS} />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
@@ -335,12 +320,7 @@ export const ModalOvertimeHistory: React.FC<props> = ({ formDetail, openModal, h
                     </Col>
                     <Col span={8}>
                       <Form.Item label="สถานะ" name="status">
-                        <Select className="rounded-lg" placeholder="เลือกสถานะ" disabled>
-                          <Option value="waiting">รออนุมัติ</Option>
-                          <Option value="approved">อนุมัติแล้ว</Option>
-                          <Option value="reject">ไม่อนุมัติ</Option>
-                          <Option value="cancel">ยกเลิก</Option>
-                        </Select>
+                        <Select className="rounded-lg" placeholder="เลือกสถานะ" disabled options={OVERTIME_STATUS_OPTIONS} />
                       </Form.Item>
                     </Col>
                   </Row>
@@ -372,7 +352,7 @@ export const ModalOvertimeHistory: React.FC<props> = ({ formDetail, openModal, h
                                 ประเภทวัน
                               </Text>
                               <Tag color="blue" className="mt-1">
-                                {calc.date === "normal" ? "วันปกติ" : "วันหยุด"}
+                                {overtimeTypeDateText(calc.date)}
                               </Tag>
                             </div>
                           </Col>

@@ -2,7 +2,7 @@ import { CarOutlined, ClockCircleOutlined, PhoneOutlined, TeamOutlined, UserOutl
 import { Card, Col, Row, Tag, Typography } from "antd";
 import dayjs from "dayjs";
 import React from "react";
-import { overtimeDistanceText } from "@/app/common/overtime";
+import { overtimeDistanceText, overtimeTypeDateText } from "@/app/common/overtime";
 
 const { Text } = Typography;
 
@@ -43,21 +43,6 @@ export const formatDate = (value?: string | Date | dayjs.Dayjs | null, withTime 
 
 export const formatNumber = (value?: number | null) => (value === null || value === undefined ? "" : `${value}`);
 
-export const statusText = (status: string) => {
-  switch (status) {
-    case "approved":
-      return "อนุมัติแล้ว";
-    case "waiting":
-      return "รออนุมัติ";
-    case "reject":
-      return "ไม่อนุมัติ";
-    case "cancel":
-      return "ยกเลิก";
-    default:
-      return status;
-  }
-};
-
 export const statusColor = (status: string) => {
   switch (status) {
     case "approved":
@@ -75,11 +60,6 @@ export const statusColor = (status: string) => {
 const partTimeTypeText: Record<string, string> = {
   working: "ทำงาน",
   driving: "ขับรถ",
-};
-
-const typeDateText: Record<string, string> = {
-  "day-off": "วันหยุด",
-  working: "วันทำการ",
 };
 
 const booleanTag = (value?: boolean) => <Tag color={value ? "green" : "default"}>{value ? "ใช่" : "ไม่"}</Tag>;
@@ -146,7 +126,7 @@ export const WorkDetailCard: React.FC<sectionProps> = ({ data }) => (
         <DetailItem label="ประเภทการทำงาน" value={partTimeTypeText[data.partTimeType] ?? data.partTimeType} />
       </Col>
       <Col span={8}>
-        <DetailItem label="ประเภทวัน" value={typeDateText[data.typeDate] ?? data.typeDate} />
+        <DetailItem label="ประเภทวัน" value={overtimeTypeDateText(data.typeDate)} />
       </Col>
       <Col span={8}>
         <DetailItem label="ลูกค้า" value={data.customerName} icon={<TeamOutlined />} />
@@ -219,7 +199,7 @@ export const CalculationDetailCard: React.FC<sectionProps> = ({ data }) => {
                     ประเภทวัน
                   </Text>
                   <Tag color="blue" className="mt-1">
-                    {calc.date === "normal" ? "วันปกติ" : "วันหยุด"}
+                    {overtimeTypeDateText(calc.date)}
                   </Tag>
                 </div>
               </Col>

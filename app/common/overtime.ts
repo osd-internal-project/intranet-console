@@ -48,3 +48,24 @@ export const overtimeDistanceText = (data: Pick<IOverTimeForm, "partTimeType" | 
   if (data.partTimeType !== "driving") return "-";
   return data.checkDistance === false ? "น้อยกว่า 350 กม." : "ไม่ระบุ";
 };
+
+/** สถานะ OT ที่ใช้ในระบบ — คำต้องตรงกับ STATUS_TEXT ใน report-ot.service.ts */
+export const OVERTIME_STATUS_OPTIONS = [
+  { value: "waiting", label: "รออนุมัติ" },
+  { value: "approved", label: "อนุมัติแล้ว" },
+  { value: "reject", label: "ไม่อนุมัติ" },
+  { value: "cancel", label: "ยกเลิก" },
+];
+
+export const OVERTIME_TYPE_DATE_OPTIONS = [
+  { value: "normal", label: "วันปกติ" },
+  { value: "day-off", label: "วันหยุด" },
+];
+
+/** ค่าที่ไม่รู้จักแสดงตามเดิม ค่าว่างแสดง "-" */
+const optionText = (options: { value: string; label: string }[], value?: string | null): string =>
+  options.find((option) => option.value === value)?.label ?? (value || "-");
+
+export const overtimeStatusText = (status?: string | null): string => optionText(OVERTIME_STATUS_OPTIONS, status);
+
+export const overtimeTypeDateText = (typeDate?: string | null): string => optionText(OVERTIME_TYPE_DATE_OPTIONS, typeDate);

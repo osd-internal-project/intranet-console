@@ -27,6 +27,7 @@ const OvertimeHistory = () => {
   const baseUrlReport = id24Axios(loadAppConfig().NEXT_PUBLIC_API_BASE_URL_REPORT);
   const [filterForm] = Form.useForm();
   const [loading, setLoading] = useState<boolean>(true);
+  const [reloadKey, setReloadKey] = useState<number>(0);
   const [params, setParams] = useState<OvertimeSearch>(DEFAULT_SEARCH);
   const [pagination, setPagination] = useState<TablePaginationConfig>({
     current: 1,
@@ -41,27 +42,32 @@ const OvertimeHistory = () => {
   const canReject = (record: IOverTimeForm) => record.status === "waiting" || (record.status === "approved" && canViewAll);
 
   useEffect(() => {
-    if (loading && canViewPage) {
-      fecthData();
-    }
-  }, [loading, canViewPage]);
+    if (!canViewPage) return;
+    // ผลของการค้นหาเก่าที่ตอบช้ากว่าต้องไม่ทับผลล่าสุด
+    let stale = false;
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        const skip = (Number(pagination.current) - 1) * Number(pagination.pageSize);
+        const take = Number(pagination.pageSize);
+        const service = OverTimeServices(baseUrlIntra);
+        const find = canViewAll ? service.findManyHr : service.findMany;
+        const overtime = await find(skip, take, params);
+        if (!stale) setDataResource({ data: overtime.data, total: overtime.total });
+      } catch (error) {
+        console.error("Error fetching overtime data:", error);
+        if (!stale) notifyError(error, "overtime.load");
+      } finally {
+        if (!stale) setLoading(false);
+      }
+    };
+    fetchData();
+    return () => {
+      stale = true;
+    };
+  }, [params, pagination.current, pagination.pageSize, reloadKey, canViewPage, canViewAll]);
 
-  const fecthData = async () => {
-    try {
-      const skip = (Number(pagination.current) - 1) * Number(pagination.pageSize);
-      const take = Number(pagination.pageSize);
-      const service = OverTimeServices(baseUrlIntra);
-      const find = canViewAll ? service.findManyHr : service.findMany;
-      const overtime = await find(skip, take, params);
-      setDataResource({ data: overtime.data, total: overtime.total });
-      setLoading(false);
-    } catch (error) {
-      console.error("Error fetching overtime data:", error);
-      notifyError(error, "overtime.load");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const reload = () => setReloadKey((key) => key + 1);
 
   const handleExport = async () => {
     try {
@@ -81,7 +87,6 @@ const OvertimeHistory = () => {
   const onSearch = (value: Partial<OvertimeSearch>) => {
     setParams((current) => ({ ...current, ...value }));
     setPagination((current) => ({ ...current, current: 1 }));
-    setLoading(true);
   };
 
   const onClear = () => {
@@ -91,7 +96,6 @@ const OvertimeHistory = () => {
 
   const changePagination = (page: TablePaginationConfig) => {
     setPagination({ ...page });
-    setLoading(true);
   };
 
   const updateStatus = async (record: IOverTimeForm, type: "approved" | "reject" | "cancel", approvedDetail: string) => {
@@ -105,7 +109,7 @@ const OvertimeHistory = () => {
       if (!(error instanceof ApiError && error.status === 409)) return;
     }
     setSelected(null);
-    setLoading(true);
+    reload();
   };
 
   const recordText = (record: IOverTimeForm) => `คำขอ OT ของ ${record.fullname} วันที่ ${formatDate(record.dateStart)}`;
@@ -134,7 +138,7 @@ const OvertimeHistory = () => {
         try {
           await OverTimeServices(baseUrlIntra).delete(record.overTimeID as string);
           notifySuccess("overtime.delete");
-          setLoading(true);
+          reload();
         } catch (error) {
           notifyError(error, "overtime.delete");
         }

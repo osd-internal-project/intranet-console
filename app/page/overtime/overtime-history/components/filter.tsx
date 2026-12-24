@@ -2,7 +2,7 @@ import { OVERTIME_STATUS_OPTIONS, OVERTIME_TYPE_DATE_OPTIONS } from "@/app/commo
 import { ExcelIcon } from "@/components/icon";
 import { SearchOutlined } from "@ant-design/icons";
 import { Button, DatePicker, Form, FormInstance, Input, Select } from "antd";
-import React from "react";
+import React, { useRef } from "react";
 
 export type OvertimeSortBy = "createdAt" | "dateStart" | "fullname";
 export type OvertimeSortOrder = "desc" | "asc";
@@ -30,6 +30,9 @@ const SORT_ORDER_OPTIONS: { value: OvertimeSortOrder; label: string }[] = [
   { value: "asc", label: "น้อยไปมาก" },
 ];
 
+/** หยุดพิมพ์ครบเวลานี้แล้วค้นชื่อให้เอง */
+const NAME_SEARCH_DELAY = 500;
+
 export interface props {
   filterForm: FormInstance;
   search: OvertimeSearch;
@@ -49,6 +52,18 @@ export const FilterOverTimeHistory: React.FC<props> = ({
 }): React.ReactElement => {
   const isFiltered = Boolean(search.fullname || search.typeDate || search.dateStart || search.status);
 
+  const nameTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const searchName = (delay: number) => {
+    clearTimeout(nameTimer.current);
+    nameTimer.current = setTimeout(() => onSearch({ fullname: filterForm.getFieldValue("fullname")?.trim() || undefined }), delay);
+  };
+
+  const clear = () => {
+    clearTimeout(nameTimer.current);
+    onClear();
+  };
+
   return (
     <div className="mb-3">
       <Form
@@ -58,14 +73,14 @@ export const FilterOverTimeHistory: React.FC<props> = ({
         autoComplete="off"
         className="flex flex-wrap items-end gap-3 [&_.ant-form-item]:!mb-0 [&_.ant-form-item-label]:!pb-1"
         onValuesChange={(changed) => {
-          // ชื่อรอให้กด Enter หรือปุ่มค้นหา ช่องอื่นกรองทันที
-          if (!("fullname" in changed)) onSearch(changed);
+          if ("fullname" in changed) searchName(NAME_SEARCH_DELAY);
+          else onSearch(changed);
         }}>
         <Form.Item label="สถานะ" name="status" className="w-full md:w-[120px]">
           <Select allowClear placeholder="ทั้งหมด" options={OVERTIME_STATUS_OPTIONS} />
         </Form.Item>
         <Form.Item label="ชื่อ" name="fullname" className="w-full md:w-[190px]">
-          <Input.Search allowClear placeholder="ชื่อพนักงาน" enterButton={<SearchOutlined />} onSearch={(fullname) => onSearch({ fullname })} />
+          <Input allowClear placeholder="ชื่อพนักงาน" prefix={<SearchOutlined className="text-gray-400" />} onPressEnter={() => searchName(0)} />
         </Form.Item>
         <Form.Item label="วันที่ทำ OT" name="dateStart" className="w-full md:w-[230px]">
           <DatePicker.RangePicker className="w-full" format="DD/MM/YYYY" placeholder={["เริ่ม", "สิ้นสุด"]} />
@@ -80,7 +95,7 @@ export const FilterOverTimeHistory: React.FC<props> = ({
           <Select options={SORT_ORDER_OPTIONS} />
         </Form.Item>
         {isFiltered ? (
-          <Button type="link" className="!px-1" onClick={onClear}>
+          <Button type="link" className="!px-1" onClick={clear}>
             ล้างตัวกรอง
           </Button>
         ) : null}
